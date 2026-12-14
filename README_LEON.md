@@ -350,3 +350,7 @@ La demande complémentaire de l’utilisatrice inclut le travail `cd426b9` sur l
 - `isItemInModule` est centralisé dans `catalog.js` et partagé par les choix, l'historique et les statistiques. Une famille importée inconnue reste consultable dans Symptômes / événements sans reclassement de ses données brutes.
 - Tests consolidés : 130 automatisés, 37 parcours navigateur et sept matrices sur 14 combinaisons. Les nouveaux scénarios injectent un échec réel de stockage et comparent l'export mémoire au disque et aux compteurs. Fixtures synthétiques uniquement. Contrôle Android réel restant à faire.
 - Schéma 1 et format de sauvegarde 3 inchangés. 4.8.2 et son précache, incluant `transactions.js`, sont préparés localement ; la version distante vérifiée reste 4.8.1.
+
+## Revue à quatre rôles du 14 décembre 2026
+
+Lire [AGENTS.md](AGENTS.md) avant de modifier le projet. Les quatre profils sont dans .codex/agents. Le responsable rassemble les preuves sans demander à la personne utilisatrice de tenir le rapport. Le contrôle local ne vaut pas validation Windows ou mobile.

@@ -140,3 +140,9 @@ Inclut l'audit des actions communes préparé auparavant, sans reprise depuis un
 - [x] Régressions V3/V4 et échecs de sauvegarde : 130 tests, 37 parcours navigateur et sept matrices comparatives.
 - [ ] Validation du bilan consolidé `docs/BILAN_AUDIT_GENERAL_2026_10_27.md` et autorisation distincte de publication 4.8.2.
 - [ ] Publication vérifiée puis essai Android réel.
+
+## Contrôle des livraisons du 14 décembre 2026
+
+- [x] Préparer quatre profils et un contrôle local de complétude.
+- [ ] Appliquer les quatre missions à la prochaine évolution et conserver les résultats.
+- [ ] Étudier séparément le déclenchement dans GitHub Actions et les règles de fusion.
