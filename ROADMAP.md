@@ -2,6 +2,14 @@
 
 Ce document est la feuille de route vivante du projet. Il sert à noter les idées, décisions et priorités sans devoir les implémenter immédiatement. Il doit rester compréhensible par l’utilisatrice et par tout assistant reprenant le projet.
 
+## 17 décembre 2026 — Reprise Codex
+
+- [x] V4.8.2 sur `main` (`158298b1bfc98f386504b88bb3eb8092b2716b75`). Ressources publiques comparées à cette révision lors de l’audit précédent. `npm test` : 130 réussites lors de cet audit ; pas de nouveau test exécuté pour cette passation. Le compte rendu des parcours Chromium est dans [le bilan](docs/BILAN_AUDIT_GENERAL_2026_10_27.md).
+- [ ] **Première vérification recommandée, avant un nouveau lot :** sur un profil de test avec données fictives, confirmer la version et le cache de la PWA. Vérifier les galets actifs, la réglette tactile, les constats ancien/récent, l’édition et l’annulation, le transit « Aucun » puis ajout, la carte corporelle, le hors-ligne et l’import/restauration V3/V4 sans perte ni doublon. Le fonctionnement dans le navigateur ne prouve pas celui de l’installation Android : signaler explicitement si elle n’a pas été testée.
+- [ ] **Lot 3 à cadrer :** faire l’inventaire de l’historique et de l’édition des constats déjà livrés avant de compléter la chronologie détaillée et ses filtres. Ne pas refaire ce qui existe.
+- [ ] **Lots suivants, non engagés :** synthèses/PDF distincts digestif et rhumato ; rappels ; module Mesures et sources externes optionnelles. L’application doit rester utilisable sans ces connexions.
+- [ ] **Avant toute publication future :** quatre rôles (développeur, contrôleur, testeur, pédagogue) sur la même révision, avec résultats et limites ; comparer les fichiers servis et le cache après autorisation. Aucune modification du code ni feu vert de livraison dans cette passation.
+
 ## Vision
 
 L'application évolue d'un simple journal de douleur vers un **journal de suivi de santé personnel**, mobile-first, utilisable hors ligne et organisé par grands domaines. Les données propres à l'utilisatrice restent dans son stockage local ou dans des sources explicitement autorisées.
