@@ -1,5 +1,6 @@
 // Frontière d'écriture commune, indépendante de l'interface et des commandes.
 // Une commande ne travaille jamais sur la référence observée par les écrans.
+// Le verrou interfenêtres est pris dans app.js avant cette commande synchrone.
 // localStorage.setItem est atomique : si la sauvegarde échoue, la copie est
 // abandonnée et l'état partagé reste exactement celui d'avant l'opération.
 export function transactData(data, action, persist) {

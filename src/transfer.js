@@ -157,7 +157,7 @@ function convertV3Entries(legacyEntries) {
 }
 
 // Valide toute la structure avant export ou fusion, afin d'éviter une fusion partielle.
-function validateData(data) {
+export function validateData(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("Fichier invalide : données absentes.");
   }

@@ -5,7 +5,7 @@ import {
   readConfigChoices,
   renderCriteriaFields,
 } from "./criteria-ui.js";
-import { openDialog, closeDialog } from "./dialogs.js";
+import { openDialog, closeDialog, readCivilTime } from "./dialogs.js";
 import { getFamilyLabel, getKindLabel, isItemInModule } from "./catalog.js";
 import {
   BODY_MAP_REGIONS,
@@ -145,6 +145,7 @@ export function setActivePage(page, moduleId = null) {
     return;
   }
 
+  delete elements.moduleHistory.dataset.visible;
   // Une visite repart repliée ; un rendu après saisie conserve le contexte.
   document
     .querySelectorAll("#module-page details")
@@ -178,6 +179,7 @@ function selectedItemChoices() {
   ].map((input) => ({
     itemId: input.value,
     regionId: input.dataset.regionId || "",
+    view: input.dataset.view,
   }));
 }
 
@@ -259,11 +261,14 @@ export function getEntryFormInput() {
   const occurredAt =
     editingEntry && elements.occurredAt.value === originalDateTimeFieldValue
       ? editingEntry.occurredAt
-      : elements.occurredAt.value;
+      : readCivilTime(elements.occurredAt.value);
 
   return {
     itemIds,
     itemLocations,
+    // La liste textuelle ne dit rien de la face observée. Ne mémoriser
+    // que la vue depuis laquelle un choix a réellement été fait.
+    mapViews: Object.fromEntries(choices.filter(c => c.view).map(c => [selectionKey(c), c.view])),
     levels,
     occurredAt,
     ongoing: Boolean(editingEntry?.ongoing),
@@ -588,6 +593,8 @@ function renderItemChoices(data, moduleId, selected = []) {
       input.type = "checkbox";
       input.value = item.id;
       input.dataset.regionId = regionId;
+      const source = selected.find(c => c.itemId === item.id && c.regionId === regionId);
+      if (source?.view) input.dataset.view = source.view;
       input.checked = selectedKeys.has(
         selectionKey({ itemId: item.id, regionId }),
       );
@@ -621,8 +628,8 @@ export function renderBodyMap(data, moduleId, state) {
   );
   elements.bodyMapFront.classList.toggle("is-active", state.view === "front");
   elements.bodyMapBack.classList.toggle("is-active", state.view === "back");
-  elements.bodyFigureSvg.style.transform =
-    state.view === "back" ? "scaleX(-1)" : "none";
+  elements.bodyFigureSvg.dataset.view = state.view;
+  elements.bodyFigureSvg.setAttribute("aria-label", state.view === "front" ? "Corps de face" : "Corps de dos");
   document
     .querySelectorAll(".body-side-left, .body-side-right")
     .forEach((side) => {
@@ -637,8 +644,10 @@ export function renderBodyMap(data, moduleId, state) {
             : "gauche";
     });
   document.querySelectorAll("[data-body-region]").forEach((button) => {
-    const frontLeft = Number(button.dataset.frontLeft);
-    button.style.left = `${state.view === "back" ? 100 - frontLeft : frontLeft}%`;
+    const x = Number(button.dataset.x);
+    button.style.left = `${(state.view === "back" ? 300 - x : x) / 3}%`;
+    button.style.top = `${Number(button.dataset.y) / 5.4}%`;
+    button.setAttribute("aria-pressed", String(button.dataset.bodyRegion === state.region));
     button.classList.toggle(
       "is-selected",
       button.dataset.bodyRegion === state.region,
@@ -647,7 +656,7 @@ export function renderBodyMap(data, moduleId, state) {
 
   const region = BODY_MAP_REGIONS[state.region];
   elements.bodyMapTitle.textContent =
-    region?.name || "Choisis une zone sur le bonhomme";
+    region?.name || "Choisis une région du corps";
   elements.bodyMapHelp.textContent = region
     ? state.view === "front"
       ? "Précisions sur l’avant du corps."

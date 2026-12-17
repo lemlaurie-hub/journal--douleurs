@@ -1,3 +1,12 @@
+import { observationTime } from "./time.js";
+
+// Aucun choix présélectionné pour l’heure répétée. Annuler laisse la fiche ouverte.
+export function readCivilTime(value) {
+  return observationTime(value, () => window.prompt(
+    "Cette heure existe deux fois. Tape 1 pour la première (avant le changement) ou 2 pour la seconde (après).",
+  ));
+}
+
 // Une seule gestion des fenêtres : mêmes actions, même protection contre
 // l'abandon d'une saisie, quelle que soit la fiche ouverte.
 const snapshots = new WeakMap();

@@ -56,8 +56,12 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
-const db = () =>
-  page.evaluate(() => JSON.parse(localStorage.getItem("journalSante.v4")));
+// Le verrou entre fenêtres rend la sauvegarde asynchrone.
+const idle = () => page.locator('body[aria-busy="false"]').waitFor({ state: "attached" });
+async function db() {
+  await idle();
+  return page.evaluate(() => JSON.parse(localStorage.getItem("journalSante.v4")));
+}
 const chooseDate = (value) => page.locator("#episode-at").fill(value);
 let checks = 0;
 function ok(label) {
@@ -73,6 +77,7 @@ await page.clock.setFixedTime(fixed);
 // sauvegardés sont comparés, pas seulement le titre ou l'ouverture de la fiche.
 async function seed(kind) {
   await page.goto(base);
+  await idle();
   await page.evaluate(async (kind) => {
     const {
       createIndependentEntries,
@@ -152,6 +157,7 @@ async function seed(kind) {
     localStorage.setItem("journalSante.v4", JSON.stringify(data));
   }, kind);
   await page.goto(base);
+  await idle();
   return (await db()).testTarget;
 }
 async function openAction(target, entryPoint, command) {
@@ -193,6 +199,7 @@ async function projected(target) {
 }
 try {
   await page.goto(base);
+  await idle();
   const outcomes = {};
   for (const kind of [
     "numeric",
@@ -246,6 +253,7 @@ try {
       await openAction(target, entryPoint, "still");
       if (kind === "numeric") await page.locator("#episode-pain").fill("5");
       await page.locator('#episode-form button[type="submit"]').click();
+      await idle();
       const after = await projected(target);
       const check = after.checks.at(-1);
       assert.deepEqual(after.checks.slice(0, -1), prior.checks);
@@ -286,6 +294,7 @@ try {
     assert.equal(await page.locator("#episode-end-unknown").isChecked(), true);
     assert.equal(await page.locator("#episode-at").inputValue(), "");
     await page.locator('#episode-form button[type="submit"]').click();
+    await idle();
     const ep = await projected(target);
     assert.equal(ep.closedUnknown, true);
     assert.equal(ep.endedAt, undefined);
@@ -329,6 +338,7 @@ try {
       localStorage.setItem("journalSante.v4", JSON.stringify(data));
     }, target);
     await page.reload();
+    await idle();
     await page.locator('[data-open-module="digestif"]').click();
     if (entryPoint === "history")
       await page
@@ -368,6 +378,7 @@ try {
     await page.locator("#episode-cancel").click();
     assert.deepEqual((await db()).entries.at(-1), untouched);
     await page.reload();
+    await idle();
     assert.equal((await db()).entries.length, 3);
     assert.deepEqual((await db()).entries.at(-1), untouched);
   }

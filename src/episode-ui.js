@@ -1,3 +1,4 @@
+import { formatSelectionLabel } from "./body-map.js";
 import { getItemConfig, getEditableConfig, initialValues } from "./criteria.js";
 import { renderCriteriaFields, readCriteriaFields } from "./criteria-ui.js";
 import { createCatalogItem, getDigestiveSymptomChoices } from "./catalog.js";
@@ -13,7 +14,7 @@ import {
   addOccurrence,
   deleteEpisode,
 } from "./episodes.js";
-import { openDialog, closeDialog } from "./dialogs.js";
+import { openDialog, closeDialog, readCivilTime } from "./dialogs.js";
 
 const $ = (selector) => document.querySelector(selector);
 let data;
@@ -134,7 +135,7 @@ function openEpisodeAction(
   };
   $("#episode-form").reset();
   $("#episode-title").textContent =
-    `${names[mode]} — ${item?.label || episode.itemSnapshot?.label || "Observation"}`;
+    `${names[mode]} — ${formatSelectionLabel(item || episode.itemSnapshot || { label: "Observation" }, episode.regionId)}`;
   $("#episode-symptom-group").hidden = true;
   $("#episode-symptom").required = false;
   // Le constat de fin est distinct de l'heure réelle de fin.
@@ -211,7 +212,7 @@ function showError(error) {
 }
 
 /** Les boutons de toutes les familles empruntent les mêmes commandes. */
-export function handleEpisodeCommand(button) {
+export async function handleEpisodeCommand(button) {
   const clickedAt = new Date().toISOString();
   try {
     const episode = getEpisode(
@@ -223,14 +224,14 @@ export function handleEpisodeCommand(button) {
     if (command === "occurrence") {
       // Enregistrer d'abord le fait horodaté : fermer la fiche ne l'annule pas.
       // Son enrichissement emprunte ensuite exactement l'éditeur historique.
-      const created = commit((next) =>
+      const created = await commit((next) =>
         addOccurrence(next, episode.rawEntryId, episode.targetKey, clickedAt),
       );
       openEpisodeAction("edit", getEpisode(data, created.id));
       notify("Occurrence enregistrée. Les détails restent facultatifs.");
     } else if (command === "delete-check") {
       if (window.confirm("Supprimer uniquement ce constat ?"))
-        commit((next) =>
+        await commit((next) =>
           deletePresenceCheck(
             next,
             episode.rawEntryId,
@@ -244,7 +245,7 @@ export function handleEpisodeCommand(button) {
           "Supprimer cet épisode sans supprimer les autres zones ?",
         )
       )
-        commit((next) =>
+        await commit((next) =>
           deleteEpisode(next, episode.rawEntryId, episode.targetKey),
         );
     } else
@@ -280,7 +281,7 @@ export function setupEpisodeUi(source, transaction, showToast, options) {
     populateSymptoms(event.detail.id);
     renderSelectedSymptom();
   });
-  $("#episode-form").addEventListener("submit", (event) => {
+  $("#episode-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
       const inputTime = $("#episode-at").value;
@@ -289,7 +290,7 @@ export function setupEpisodeUi(source, transaction, showToast, options) {
           ? null
           : inputTime === localInput(state.timestamp)
             ? state.timestamp
-            : new Date(inputTime).toISOString();
+            : readCivilTime(inputTime);
       const values = readCriteriaFields($("#episode-fields"));
       const levels = [
         ...$("#episode-levels").querySelectorAll("input:checked"),
@@ -297,7 +298,7 @@ export function setupEpisodeUi(source, transaction, showToast, options) {
       if (state.mode === "create") {
         const chosen = selectedItem();
         if (!chosen) throw new Error("Choisis un symptôme ou un événement.");
-        commit((next) => {
+        await commit((next) => {
           const item = chosen.id
             ? next.catalog.find((row) => row.id === chosen.id)
             : createCatalogItem(next, chosen);
@@ -309,7 +310,7 @@ export function setupEpisodeUi(source, transaction, showToast, options) {
           });
         });
       } else if (state.mode === "finish")
-        commit((next) =>
+        await commit((next) =>
           finishEpisode(next, state.entryId, state.key, occurredAt),
         );
       else {
@@ -321,11 +322,11 @@ export function setupEpisodeUi(source, transaction, showToast, options) {
           preservePreviousObservation: $("#episode-preserve").checked,
         };
         if (state.mode === "edit")
-          commit((next) =>
+          await commit((next) =>
             updateEpisode(next, state.entryId, state.key, input),
           );
         else
-          commit((next) =>
+          await commit((next) =>
             savePresenceCheck(
               next,
               state.entryId,

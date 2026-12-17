@@ -14,13 +14,13 @@
     <title>Journal de suivi santé</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=4.8.2" />
+    <link rel="stylesheet" href="./styles.css?v=4.9.0" />
   </head>
-  <body>
+  <body aria-busy="true" inert>
     <!-- En-tête commun aux pages d'accueil et aux modules. -->
     <header class="app-header">
       <div>
-        <p class="eyebrow">Journal personnel</p>
+        <p class="eyebrow">Journal personnel <span id="app-version">V4.9.0</span></p>
         <h1>Journal de suivi santé</h1>
         <p class="subtitle">
           Les observations restent enregistrées sur cet appareil.
@@ -38,6 +38,10 @@
     </header>
 
     <main class="app-shell">
+      <p id="stale-warning" class="panel transit-error" role="alert" hidden>
+        Stockage indisponible ou journal modifié ailleurs. Copie tes saisies en cours
+        avant de recharger cette fenêtre. Les modifications ne sont pas fusionnées automatiquement.
+      </p>
       <!-- Accueil : navigation, résumé global et sauvegardes locales. -->
       <section id="home-page" data-page="home" aria-labelledby="home-title">
         <section class="panel">
@@ -119,8 +123,9 @@
             </div>
           </div>
           <p class="field-help">
-            Télécharge une copie JSON ou ajoute les données d’une sauvegarde
-            sans remplacer celles de cet appareil.
+            Le journal reste dans ce navigateur. Une suppression de ses données peut effacer ton historique.
+            La copie JSON contient tes notes en clair. Garde-la dans un endroit privé et vérifie
+            le fichier dans Téléchargements avant de changer d’appareil.
           </p>
           <button
             type="button"
@@ -201,6 +206,27 @@
               + Symptôme
             </button>
           </div>
+          <details class="collapsible-panel" id="transit-calendar">
+            <summary><h2>Mon calendrier de transit</h2></summary>
+            <div class="cal-nav">
+              <button type="button" id="cal-prev" aria-label="Mois précédent">‹</button>
+              <strong id="cal-month" aria-live="polite"></strong>
+              <button type="button" id="cal-next" aria-label="Mois suivant">›</button>
+            </div>
+            <div id="cal-grid"></div>
+            <div class="cal-key">
+              <span><b class="cal-passage">4</b> Type de Bristol</span>
+              <span><b class="cal-none">Ø</b> Aucun passage</span>
+              <span><b class="cal-missing">?</b> Non renseigné</span>
+              <span><b>◆</b> Accident</span>
+            </div>
+            <p class="field-help">3·6 = deux passages. 3+4 = deux aspects d’un passage. 3–4 = aspect intermédiaire. 3× = trois passages. Touche un jour pour le détail.</p>
+            <div class="cal-nav">
+              <button type="button" id="cal-missing"></button>
+              <button type="button" id="cal-today">Aujourd’hui</button>
+            </div>
+            <section id="cal-detail" aria-live="polite"></section>
+          </details>
           <div id="today-occurrences" class="compact-actions"></div>
         </section>
 
@@ -450,167 +476,175 @@
               <div class="body-figure" aria-label="Choisir une zone du corps">
                 <span class="body-side body-side-left">droite</span
                 ><span class="body-side body-side-right">gauche</span>
-                <svg
-                  class="body-figure-svg"
-                  viewBox="0 0 300 340"
-                  role="img"
-                  aria-label="Silhouette humaine"
-                >
-                  <circle class="body-shape" cx="150" cy="34" r="22" />
-                  <rect
-                    class="body-shape"
-                    x="137"
-                    y="52"
-                    width="26"
-                    height="22"
-                    rx="10"
-                  />
-                  <path
-                    class="body-shape"
-                    d="M112 72 Q150 61 188 72 L177 101 Q172 111 173 126 L174 189 L126 189 L127 126 Q128 111 123 101 Z"
-                  />
-                  <path
-                    class="body-shape"
-                    d="M113 75 Q101 77 96 91 L78 151 Q74 163 81 168 Q88 172 93 160 L111 116 L127 99 Z"
-                  />
-                  <path
-                    class="body-shape"
-                    d="M187 75 Q199 77 204 91 L222 151 Q226 163 219 168 Q212 172 207 160 L189 116 L173 99 Z"
-                  />
-                  <path
-                    class="body-shape"
-                    d="M128 181 L172 181 L169 235 L163 294 Q161 306 151 306 Q142 306 142 294 L143 238 L138 294 Q137 306 127 306 Q117 306 120 294 L127 235 Z"
-                  />
-                  <path
-                    class="body-shape"
-                    d="M120 294 Q131 290 141 298 L134 319 Q129 326 112 325 L99 321 Q96 316 103 313 Z"
-                  />
-                  <path
-                    class="body-shape"
-                    d="M159 298 Q170 290 180 294 L197 313 Q204 316 201 321 L188 325 Q171 326 166 319 Z"
-                  />
-                  <circle class="body-joint" cx="111" cy="154" r="7" />
-                  <circle class="body-joint" cx="189" cy="154" r="7" />
-                  <circle class="body-joint" cx="130" cy="235" r="7" />
-                  <circle class="body-joint" cx="170" cy="235" r="7" />
+                <!-- Les boutons et la silhouette partagent le même cadre 300 × 540.
+                     Les deux côtés anatomiques changent de place quand on se retourne. -->
+                <svg class="body-figure-svg" viewBox="0 0 300 540" role="img"
+                     aria-label="Corps de face" data-view="front">
+                  <defs>
+                    <linearGradient id="tissu">
+                      <stop stop-color="#aacbce"/>
+                      <stop offset=".52" stop-color="#e0efed"/>
+                      <stop offset="1" stop-color="#b8d7d9"/>
+                    </linearGradient>
+                    <g id="demi-corps">
+                      <path class="body-shape" d="M150 61 L135 60 Q137 78 125 82
+                        L96 90 Q76 94 72 117 L60 167 Q60 178 54 189
+                        Q45 202 43 219 L34 249 Q23 259 20 279
+                        Q15 298 21 297 L29 279 L24 303 Q24 311 30 306
+                        L35 284 L33 307 Q36 313 39 305 L44 281 L43 299
+                        Q47 305 50 294 L53 270 L59 281 Q65 285 64 276
+                        L58 254 Q62 233 76 212 L85 192 Q92 183 94 165
+                        L104 138 Q111 161 111 181 Q110 199 100 226
+                        Q89 252 92 286 Q93 320 103 351 Q108 366 102 387
+                        Q94 408 103 442 L108 481 L93 502 Q82 517 96 521
+                        Q120 526 126 515 L129 484 Q129 459 137 430
+                        Q144 405 135 379 Q131 366 137 347
+                        Q144 316 147 281 L150 276"/>
+                    </g>
+                    <g id="avant-membre">
+                      <path d="M102 97 Q113 103 115 119 M84 135 Q76 157 80 174
+                        M62 187 Q71 193 82 190 M52 232 L62 205
+                        M42 261 L48 274 M32 270 Q39 266 48 270
+                        M104 278 Q100 309 117 343 M138 289 Q139 322 126 351
+                        M110 362 Q117 354 127 363 L124 376 Q116 384 110 373 Z
+                        M115 389 L119 469 M105 495 Q113 502 122 497"/>
+                    </g>
+                    <g id="arriere-membre">
+                      <path d="M85 130 Q100 136 96 153 L81 178
+                        M66 183 Q77 198 82 183 M56 211 L45 246
+                        M36 259 L30 276 M42 259 L40 276 M48 260 L48 276
+                        M97 257 Q121 276 146 258 M112 278 L122 344
+                        M107 363 L130 372 M108 374 L128 362
+                        M109 390 Q101 414 117 440 Q134 415 127 390
+                        M117 448 L117 484 M100 509 Q114 496 124 511"/>
+                    </g>
+                  </defs>
+                  <use href="#demi-corps"/>
+                  <use href="#demi-corps" transform="translate(300 0) scale(-1 1)"/>
+                  <g class="anatomy-front">
+                    <path class="body-shape" d="M124 37 Q121 8 150 8 Q179 8 176 37
+                      L179 40 L175 51 L171 51 Q167 66 150 71 Q133 66 129 51 L125 51 L121 40 Z"/>
+                    <path class="body-hair" d="M124 37 Q117 5 150 5 Q182 5 176 37 L169 23 Q153 30 134 22 Z"/>
+                    <path d="M133 38 L142 38 M158 38 L167 38 M150 41 L148 49 L152 49 M144 57 Q150 60 156 57
+                      M112 99 L146 109 L154 109 L188 99 M150 112 V151
+                      M108 139 Q124 154 150 142 Q176 154 192 139
+                      M149 197 L151 197 M105 225 Q128 233 150 259 Q172 233 195 225"/>
+                    <use href="#avant-membre"/>
+                    <use href="#avant-membre" transform="translate(300 0) scale(-1 1)"/>
+                  </g>
+                  <g class="anatomy-back">
+                    <path class="body-hair" d="M125 48 Q112 6 150 5 Q188 6 175 48 L165 69 Q150 63 135 69 Z"/>
+                    <path d="M132 84 Q150 100 168 84 M150 94 V218
+                      M106 108 Q132 112 139 126 L131 158 Q109 145 106 108 Z
+                      M194 108 Q168 112 161 126 L169 158 Q191 145 194 108 Z
+                      M116 175 L138 205 M184 175 L162 205 M113 216 L150 231 L187 216 M150 231 V272"/>
+                    <use href="#arriere-membre"/>
+                    <use href="#arriere-membre" transform="translate(300 0) scale(-1 1)"/>
+                  </g>
                 </svg>
                 <div id="body-map-hotspots" class="body-map-hotspots">
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="neck"
-                    data-front-left="50"
-                    style="left: 50%; top: 21%"
+                    data-x="150" data-y="79"
                     aria-label="Cou"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="shoulder-right"
-                    data-front-left="38"
-                    style="left: 38%; top: 31%"
+                    data-x="94" data-y="101"
                     aria-label="Épaule droite"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="shoulder-left"
-                    data-front-left="62"
-                    style="left: 62%; top: 31%"
+                    data-x="206" data-y="101"
                     aria-label="Épaule gauche"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="trunk"
-                    data-front-left="50"
-                    style="left: 50%; top: 43%"
+                    data-x="150" data-y="173"
                     aria-label="Torse"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="arm-right"
-                    data-front-left="26"
-                    style="left: 26%; top: 47%"
+                    data-x="79" data-y="157"
                     aria-label="Bras droit"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="arm-left"
-                    data-front-left="74"
-                    style="left: 74%; top: 47%"
+                    data-x="221" data-y="157"
                     aria-label="Bras gauche"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="hand-right"
-                    data-front-left="20"
-                    style="left: 20%; top: 55%"
+                    data-x="38" data-y="270"
                     aria-label="Main droite"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="hand-left"
-                    data-front-left="80"
-                    style="left: 80%; top: 55%"
+                    data-x="262" data-y="270"
                     aria-label="Main gauche"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="hip-right"
-                    data-front-left="42"
-                    style="left: 42%; top: 59%"
+                    data-x="112" data-y="248"
                     aria-label="Hanche droite"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="hip-left"
-                    data-front-left="58"
-                    style="left: 58%; top: 59%"
+                    data-x="188" data-y="248"
                     aria-label="Hanche gauche"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="leg-right"
-                    data-front-left="43"
-                    style="left: 43%; top: 72%"
+                    data-x="117" data-y="367"
                     aria-label="Jambe droite"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="leg-left"
-                    data-front-left="57"
-                    style="left: 57%; top: 72%"
+                    data-x="183" data-y="367"
                     aria-label="Jambe gauche"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="foot-right"
-                    data-front-left="43"
-                    style="left: 43%; top: 89%"
+                    data-x="111" data-y="506"
                     aria-label="Pied droit"
                   ></button>
                   <button
                     class="body-hotspot"
                     type="button"
                     data-body-region="foot-left"
-                    data-front-left="57"
-                    style="left: 57%; top: 89%"
+                    data-x="189" data-y="506"
                     aria-label="Pied gauche"
                   ></button>
                 </div>
               </div>
               <div class="body-map-detail" aria-live="polite">
-                <h3 id="body-map-title">Choisis une zone sur le bonhomme</h3>
+                <h3 id="body-map-title">Choisis une région du corps</h3>
                 <p id="body-map-help" class="field-help">
                   Les précisions proposées changent entre la vue de face et la
                   vue de dos.
@@ -738,6 +772,9 @@
           ><span>Date et heure</span
           ><input id="transit-at" type="datetime-local" required
         /></label>
+        <label class="field" hidden id="cal-time-field">
+          <span id="cal-time-label"></span><input id="cal-time" type="time" required disabled>
+        </label>
         <fieldset>
           <legend>Aspect des selles — Bristol (obligatoire)</legend>
           <p class="field-help">
@@ -946,6 +983,6 @@
     </dialog>
     <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
     <!-- Le point d'entrée relie les interactions à la logique métier. -->
-    <script type="module" src="./src/app.js?v=4.8.2"></script>
+    <script type="module" src="./src/app.js?v=4.9.0"></script>
   </body>
 </html>

@@ -1,8 +1,11 @@
+import { observationTime, civilDay } from "./time.js";
 import { normalizeItemLocations } from "./body-map.js";
 
 // API historique conservée pour la compatibilité et ses tests.
-// L'interface utilise episodes.js pour tout suivi temporel, y compris V3.
-// updateEntry reste utilisé pour corriger les associations de saisie d'origine.
+// « Modifier » appelle updateEpisode dans episodes.js pour une cible précise.
+// « Modifier les éléments de la saisie d’origine » appelle ici updateEntry.
+// Les deux éditeurs valident l’heure avec time.js. Pour une saisie groupée,
+// app.js vérifie ensuite chaque borne voisine avant la sauvegarde commune.
 // occurredAt est le premier repère; stillAt contient les heures où la présence
 // a été constatée; endedAt reste absent tant qu'aucune fin n'a été annoncée.
 
@@ -36,7 +39,7 @@ export function createEntry(data, input) {
   const itemIds = validateItemIds(data, input.itemIds);
   const itemLocations = normalizeItemLocations(input.itemLocations, itemIds);
   const levels = normalizeLevels(input.levels);
-  const occurredAt = normalizeOccurredAt(input.occurredAt);
+  const occurredAt = observationTime(input.occurredAt);
 
   const entry = {
     id: createId("entry"),
@@ -96,7 +99,7 @@ export function updateEntry(data, entryId, input) {
   const sameLevels =
     JSON.stringify(submittedLevels) === JSON.stringify(entry.levels || []);
   const levels = sameLevels ? [...entry.levels] : submittedLevels;
-  const occurredAt = normalizeOccurredAt(input.occurredAt);
+  const occurredAt = observationTime(input.occurredAt);
   const submittedNote = String(input.note ?? "");
 
   // Si le premier horaire est antidaté, l'ancien horaire reste un constat
@@ -125,7 +128,8 @@ export function updateEntry(data, entryId, input) {
   Object.assign(entry, {
     itemIds,
     levels,
-    occurredAt: occurredAt === entry.occurredAt ? entry.occurredAt : occurredAt,
+    occurredAt,
+    ...(occurredAt !== entry.occurredAt ? { localDate: civilDay(occurredAt) } : {}),
     ongoing:
       Boolean(input.ongoing) || Boolean(stillAt?.length || entry.endedAt),
     note,

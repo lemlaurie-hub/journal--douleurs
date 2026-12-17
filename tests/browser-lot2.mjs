@@ -56,8 +56,12 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
-const db = () =>
-  page.evaluate(() => JSON.parse(localStorage.getItem("journalSante.v4")));
+// Le verrou entre fenêtres rend la sauvegarde asynchrone.
+const idle = () => page.locator('body[aria-busy="false"]').waitFor({ state: "attached" });
+async function db() {
+  await idle();
+  return page.evaluate(() => JSON.parse(localStorage.getItem("journalSante.v4")));
+}
 const chooseDate = (value) => page.locator("#episode-at").fill(value);
 let checks = 0;
 function ok(label) {
@@ -66,6 +70,7 @@ function ok(label) {
 }
 try {
   await page.goto(base);
+  await idle();
   await page.evaluate(() =>
     Promise.race([
       navigator.serviceWorker.ready,
@@ -75,6 +80,7 @@ try {
     ]),
   );
   await page.reload();
+  await idle();
   await page.locator('[data-open-module="digestif"]').click();
   assert.equal(
     await page.locator("#transit-passage-title").textContent(),
@@ -85,6 +91,7 @@ try {
 
   await page.locator("#transit-open-passage").click();
   await page.locator('#transit-dialog button[type="submit"]').click();
+  await idle();
   assert.match(
     await page.locator("#transit-dialog .dialog-error").textContent(),
     /types Bristol/,
@@ -100,6 +107,7 @@ try {
   await page.locator('#transit-bristol input[value="3"]').check();
   await page.locator('#transit-bristol input[value="4"]').check();
   await page.locator('#transit-dialog button[type="submit"]').click();
+  await idle();
   assert.match(
     await page.locator("#transit-dialog .dialog-error").textContent(),
     /intermédiaire/,
@@ -117,6 +125,7 @@ try {
   );
   await page.locator("#transit-mode-intermediate").check();
   await page.locator('#transit-dialog button[type="submit"]').click();
+  await idle();
   assert.equal(await page.locator("#transit-dialog").isVisible(), false);
   assert.equal((await db()).digestive.events.length, 1);
   ok("Bristol, validation visible et barre accessible pendant le défilement");
@@ -130,10 +139,12 @@ try {
   await page.locator("#transit-open-none").click();
   await page.locator("#transit-day").fill("2026-01-01");
   await page.locator('#transit-day-form button[type="submit"]').click();
+  await idle();
   await page.locator("#module-history").evaluate((el) => {
     el.closest("details").open = true;
   });
   await page.locator("#module-history [data-day-clear]").click();
+  await idle();
   assert.equal((await db()).digestive.days.length, 0);
   ok("accueil commun et confirmation de journée annulable dans l’historique");
 
@@ -145,6 +156,7 @@ try {
   );
   await chooseDate("2026-01-02T08:00");
   await page.locator('#episode-form button[type="submit"]').click();
+  await idle();
   assert.equal(await page.locator("#episode-dialog").isVisible(), false);
   assert.deepEqual((await db()).entries[0].values, {});
   ok("nausée sans localisation ni intensité obligatoire");
@@ -166,6 +178,7 @@ try {
     "0",
   );
   await page.locator("#save-catalog-item").click();
+  await idle();
   assert.equal(await page.locator("#catalog-dialog").isVisible(), false);
   await chooseDate("2026-01-02T10:00");
   await page.locator('#episode-form button[type="submit"]').click();
@@ -227,11 +240,13 @@ try {
   ok("clôture inconnue définitive après suppression du nouvel épisode");
 
   await page.locator("#open-settings").click();
+  await idle();
   await page.locator(`[data-edit-catalog="${custom.id}"]`).click();
   await page.locator("#catalog-label").fill("Crampe renommée");
   await page.locator('#catalog-criteria input[value="pain"]').uncheck();
   await page.locator('#catalog-criteria input[value="discomfort"]').check();
   await page.locator("#save-catalog-item").click();
+  await idle();
   await page.locator("#close-settings").click();
   await page
     .locator(
@@ -401,9 +416,11 @@ try {
 
   await page.locator('[data-open-module="digestif"]').click();
   await page.locator("#open-settings").click();
+  await idle();
   await page.locator("#transit-open-conditions").click();
   await page.locator("#transit-condition-label").fill("Condition test");
   await page.locator("#transit-condition-save").click();
+  await idle();
   assert.ok(
     (await db()).digestive.conditions.some(
       (condition) => condition.label === "Condition test",
@@ -466,9 +483,12 @@ try {
 
   await context.setOffline(true);
   await page.reload();
+  await idle();
   await page.locator("#transit-open-accident").click();
   await page.locator('#transit-dialog button[type="submit"]').click();
+  await idle();
   await page.reload();
+  await idle();
   assert.ok(
     (await db()).digestive.events.some((event) => event.kind === "accident"),
   );

@@ -4,8 +4,9 @@ import {
   getFollowupRows,
   getTodayOccurrenceRows,
 } from "./history.js";
-import { CRITERIA, getEditableConfig } from "./criteria.js";
-import { formatLevelRange, getMinimumDurationMs } from "./entries.js?v=4.8.2";
+import { civilDay } from "./time.js";
+import { CRITERIA } from "./criteria.js";
+import { formatLevelRange, getMinimumDurationMs } from "./entries.js?v=4.9.0";
 import { formatSelectionLabel } from "./body-map.js";
 
 function node(tag, text, className = "") {
@@ -15,11 +16,15 @@ function node(tag, text, className = "") {
   return element;
 }
 
-function dateLabel(value) {
-  return new Intl.DateTimeFormat("fr-FR", {
+function dateLabel(value, day) {
+  const local = new Intl.DateTimeFormat("fr-FR", {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
+  // En voyage, distinguer la date de classement et l’heure du téléphone.
+  return day && day !== civilDay(value)
+    ? `${local} (heure locale, journée du ${day.split("-").reverse().join("/")})`
+    : local;
 }
 
 export function episodeAction(text, command, episode, check = null) {
@@ -59,7 +64,12 @@ export function renderUnifiedHistory(
   { moduleId = null, limit = Infinity, actions = false } = {},
 ) {
   target.replaceChildren();
-  const rows = getHistoryRows(data, { moduleId }).slice(0, limit);
+  // Construire au plus 50 fiches détaillées au départ, même après des années.
+  const history = getHistoryRows(data, { moduleId });
+  const visible = actions && limit === Infinity ? Number(target.dataset.visible || 50) : limit;
+  const rows = history.slice(0, visible);
+  // Conserver les pages dépliées après la correction d’une ancienne fiche.
+  if (actions) target.dataset.visible = String(visible);
   if (!rows.length)
     target.append(node("p", "Aucun événement enregistré.", "field-help"));
   for (const row of rows) {
@@ -69,10 +79,15 @@ export function renderUnifiedHistory(
       ? formatSelectionLabel({ label: row.label }, episode.regionId)
       : row.label;
     article.append(node("strong", title));
+    // La vue est une trace du choix, pas une déduction anatomique.
+    if (episode?.mapView)
+      article.append(node("small", episode.mapView === "front" ? " · Vue de face à la saisie" : " · Vue de dos à la saisie"));
+    if (episode?.itemSnapshot?.label && episode.itemSnapshot.label !== row.label)
+      article.append(node("p", "Libellé à la saisie : " + episode.itemSnapshot.label));
     article.append(
       node(
         "p",
-        `${row.family === "rhumatologie" ? "Rhumato" : row.family === "digestif" ? "Digestif" : "Symptômes / événements"} · ${row.occurredAt ? dateLabel(row.occurredAt) : new Intl.DateTimeFormat("fr-FR").format(new Date(`${row.date}T12:00:00`))}`,
+        `${row.family === "rhumatologie" ? "Rhumato" : row.family === "digestif" ? "Digestif" : "Symptômes / événements"} · ${row.occurredAt ? dateLabel(row.occurredAt, row.date) : new Intl.DateTimeFormat("fr-FR").format(new Date(`${row.date}T12:00:00`))}`,
         "history-family",
       ),
     );
@@ -85,7 +100,7 @@ export function renderUnifiedHistory(
         detail.append(
           node(
             "p",
-            `${check.evolution ? `${check.evolution} ` : ""}Encore présent le ${dateLabel(check.occurredAt)}${check.levels?.length ? ` — ${formatLevelRange(check.levels)}` : ""}`,
+            `${check.evolution ? `${check.evolution} ` : ""}Encore présent le ${dateLabel(check.occurredAt, check.localDate)}${check.levels?.length ? ` — ${formatLevelRange(check.levels)}` : ""}`,
           ),
         );
         renderValues(detail, check.values, check.note);
@@ -104,13 +119,13 @@ export function renderUnifiedHistory(
       }
       if (episode.endedAt)
         article.append(
-          node("p", `Fin constatée le ${dateLabel(episode.endedAt)}`),
+          node("p", `Fin constatée le ${dateLabel(episode.endedAt, episode.endLocalDate)}`),
         );
       else if (episode.closedUnknown)
         article.append(node("p", "Épisode terminé, heure de fin inconnue."));
       else if (
-        !episode.configSnapshot ||
-        episode.configSnapshot.criteria.some((key) =>
+        !row.actions ||
+        row.actions.some((key) =>
           ["stillPresent", "finish"].includes(key),
         )
       )
@@ -125,12 +140,7 @@ export function renderUnifiedHistory(
         );
       if (actions) {
         const controls = node("div", undefined, "history-actions");
-        const currentItem = data.catalog.find(
-          (item) => item.id === episode.itemId,
-        );
-        const criteria = episode.configSnapshot
-          ? getEditableConfig(currentItem, episode).criteria
-          : null;
+        const criteria = row.actions;
         const temporal = !criteria || criteria.includes("stillPresent");
         if (temporal && !episode.endedAt && !episode.closedUnknown)
           controls.append(episodeAction("Encore maintenant", "still", episode));
@@ -138,7 +148,7 @@ export function renderUnifiedHistory(
           controls.append(
             episodeAction("Ajouter un constat passé", "past", episode),
           );
-        if (!criteria || criteria.includes("finish"))
+        if (!criteria || criteria.includes("finish") || episode.endedAt || episode.closedUnknown)
           controls.append(
             episodeAction(
               episode.closedUnknown
@@ -229,6 +239,17 @@ export function renderUnifiedHistory(
     }
     target.append(article);
   }
+  if (actions && history.length > visible) {
+    const more = node("button", "Afficher les observations précédentes", "button button-secondary");
+    more.type = "button";
+    more.addEventListener("click", () => {
+      renderUnifiedHistory(data, target, { moduleId, actions, limit: visible + 50 });
+      const first = target.children[visible];
+      first.tabIndex = -1;
+      first.focus();
+    });
+    target.append(more);
+  }
 }
 
 /** Raccourcis des pages quotidiennes : mêmes identifiants et commandes que
@@ -248,11 +269,12 @@ export function renderDailyActions(data) {
       ),
     );
     const controls = node("div", undefined, "compact-actions");
-    const still = episodeAction("↻ Encore maintenant", "still", row.episode);
-    controls.append(
-      still,
-      episodeAction("✓ C’est fini", "finish", row.episode),
-    );
+    // Figurer dans les 48 h ne donne pas droit à toutes les actions.
+    const criteria = row.actions;
+    if (!criteria || criteria.includes("stillPresent"))
+      controls.append(episodeAction("↻ Encore maintenant", "still", row.episode));
+    if (!criteria || criteria.includes("finish"))
+      controls.append(episodeAction("✓ C’est fini", "finish", row.episode));
     article.append(controls);
     target.append(article);
   }

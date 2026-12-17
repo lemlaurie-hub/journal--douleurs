@@ -1,7 +1,8 @@
 import { transactData } from "./transactions.js";
+import { localDate } from "./digestive.js";
 import { nextDailyRefreshAt } from "./history.js";
 import { renderDailyActions } from "./history-ui.js";
-import { createIndependentEntries } from "./episodes.js";
+import { adjustPreviousBounds, getEpisodeViews, createIndependentEntries } from "./episodes.js";
 import { setupEpisodeUi, handleEpisodeCommand } from "./episode-ui.js";
 import { setupDialogBars, openDialog, closeDialog } from "./dialogs.js";
 import { setupDigestive, renderDigestive } from "./digestive-ui.js";
@@ -9,14 +10,16 @@ import {
   loadData,
   saveData,
   hasStorageReadError,
-  getStorageKey,
+  readSource,
+  isStale,
+  withJournalLock,
 } from "./storage.js";
 import {
   createCatalogItem,
   updateCatalogItem,
   ensureDigestivePresets,
 } from "./catalog.js";
-import { updateEntry } from "./entries.js?v=4.8.2";
+import { updateEntry } from "./entries.js?v=4.9.0";
 import { createBackup, mergeBackup } from "./transfer.js";
 import {
   closeCatalogDialog,
@@ -45,7 +48,7 @@ import {
 
 // Les observations restent en mémoire pendant la session, puis sont écrites
 // localement après chaque action validée.
-const data = loadData();
+const data = await withJournalLock(loadData);
 const elements = getElements();
 let currentModule = "rhumatologie";
 let dailyRefreshTimer;
@@ -69,23 +72,34 @@ function renderCurrentView() {
   }
 }
 
+let writing = false;
+
 /** Toutes les commandes publient la copie sauvegardée, puis actualisent les vues.
  * Le rendu n'est pas une étape de persistance : un échec d'affichage ne doit
  * jamais annuler en mémoire une écriture qui a déjà réussi sur l'appareil. */
-function transact(action) {
-  const result = transactData(data, action, saveData);
+async function transact(action) {
+  if (writing) throw new Error("Enregistrement en cours, réessaie dans un instant.");
+  writing = true;
+  document.body.setAttribute("aria-busy", "true");
+  let result;
+  try {
+    result = await withJournalLock(() => transactData(data, action, saveData));
+  } finally {
+    writing = false;
+    document.body.setAttribute("aria-busy", "false");
+  }
   renderCurrentView();
   return result;
 }
 
 // Les formulaires appellent les commandes métier avant toute sauvegarde.
-function handleCatalogSubmit(event) {
+async function handleCatalogSubmit(event) {
   event.preventDefault();
 
   try {
     const catalogId = getEditingCatalogId();
     const input = getCatalogFormInput();
-    const item = transact((next) =>
+    const item = await transact((next) =>
       catalogId
         ? updateCatalogItem(next, catalogId, input)
         : createCatalogItem(next, input),
@@ -98,17 +112,19 @@ function handleCatalogSubmit(event) {
   }
 }
 
-function handleEntrySubmit(event) {
+async function handleEntrySubmit(event) {
   event.preventDefault();
 
   try {
     const entryId = getEditingEntryId();
     const input = getEntryFormInput();
-    transact((next) =>
-      entryId
-        ? updateEntry(next, entryId, input)
-        : createIndependentEntries(next, input),
-    );
+    await transact((next) => {
+      if (!entryId) return createIndependentEntries(next, input);
+      // L’éditeur d’origine peut changer plusieurs associations en une fois.
+      const views = getEpisodeViews(next.entries.find(row => row.id === entryId));
+      const updated = updateEntry(next, entryId, input);
+      for (const view of views) adjustPreviousBounds(next, view, updated.occurredAt);
+    });
     closeDialog(document.querySelector("#entry-dialog"), { saved: true });
     resetEntryForm();
     showToast(entryId ? "Observation corrigée." : "Observation enregistrée.");
@@ -117,10 +133,10 @@ function handleEntrySubmit(event) {
   }
 }
 
-// Le suivi temporel, y compris V3, est exclusivement branché sur
-// handleEpisodeCommand / episodes.js. L'édition d'associations d'origine
-// conserve updateEntry : elle ne remplace pas le suivi ciblé d'un épisode.
-function handleBodyMapChoice(label, itemId = "", regionId = "") {
+// Choisir une zone inconnue crée immédiatement son nom dans le catalogue.
+// Seule la validation de la fiche enregistre la douleur et son horaire.
+async function handleBodyMapChoice(label, itemId = "", regionId = "") {
+  const view = bodyMapState.view;
   try {
     let item = itemId
       ? data.catalog.find((candidate) => candidate.id === itemId)
@@ -128,7 +144,7 @@ function handleBodyMapChoice(label, itemId = "", regionId = "") {
     if (!item) {
       // Créer une zone de carte est une écriture du catalogue, même avant
       // l'observation : elle bénéficie de la même transaction que les fiches.
-      item = transact((next) =>
+      item = await transact((next) =>
         createCatalogItem(next, {
           label,
           family: "rhumatologie",
@@ -144,8 +160,14 @@ function handleBodyMapChoice(label, itemId = "", regionId = "") {
     );
     if (!checkbox) return;
     checkbox.checked = !checkbox.checked;
+    checkbox.dataset.view = checkbox.checked ? view : "";
     reconcileItemChoice(checkbox);
     renderBodyMap(data, currentModule, bodyMapState);
+    // Le rendu recrée les boutons. Retrouver la même option pour le clavier.
+    [...elements.bodyMapOptions.children].find(button =>
+      button.dataset.bodyMapChoice === label &&
+      button.dataset.bodyMapRegion === regionId
+    )?.focus({ preventScroll: true });
   } catch (error) {
     showToast(error.message, "error");
   }
@@ -154,11 +176,19 @@ function handleBodyMapChoice(label, itemId = "", regionId = "") {
 // Les sauvegardes passent par le même moteur de validation/fusion que les tests.
 function handleExport() {
   try {
-    // En cas de lecture impossible, télécharger la source intacte plutôt
-    // qu'une sauvegarde vide. Aucun octet n'est écrit dans le stockage.
-    const content = hasStorageReadError()
-      ? localStorage.getItem(getStorageKey())
-      : JSON.stringify(createBackup(data), null, 2);
+    let rescue = hasStorageReadError();
+    let content;
+    if (!rescue && isStale())
+      throw new Error("Le journal a changé dans une autre fenêtre. Recharge avant l’export.");
+    if (!rescue) {
+      try {
+        content = JSON.stringify(createBackup(data), null, 2);
+      } catch {
+        // La validation peut échouer même après une lecture réussie.
+        rescue = true;
+      }
+    }
+    if (rescue) content = readSource();
     if (content === null) throw new Error("Aucune source locale à récupérer.");
     const file = new Blob([content], {
       type: "application/json",
@@ -166,10 +196,12 @@ function handleExport() {
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `journal-sante-v4-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `journal-sante-v4-${rescue ? "secours-brut-" : ""}${localDate()}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast("Sauvegarde JSON téléchargée.");
+    showToast(rescue
+      ? "Copie brute de secours demandée. Ce fichier n’est pas une sauvegarde validée."
+      : "Téléchargement demandé. Vérifie le fichier dans Téléchargements.");
   } catch (error) {
     showToast(`Export impossible : ${error.message}`, "error");
   }
@@ -191,7 +223,7 @@ async function handleImport(event) {
 
     // Le fichier a été lu avant la confirmation. Appliquer l'état fusionné
     // complet à la copie de transaction conserve aussi les extensions racine.
-    transact((next) => {
+    await transact((next) => {
       for (const key of Object.keys(next)) delete next[key];
       Object.assign(next, result.data);
     });
@@ -210,10 +242,10 @@ async function handleImport(event) {
 
 // Branche les événements une seule fois, même si l'interface est re-rendue.
 function registerEvents() {
-  document.querySelector("#open-settings").addEventListener("click", () => {
+  document.querySelector("#open-settings").addEventListener("click", async () => {
     try {
       // Catalogue commun : les prédéfinis deviennent configurables sans saisie.
-      transact(ensureDigestivePresets);
+      await transact(ensureDigestivePresets);
       openDialog(document.querySelector("#settings-dialog"));
     } catch (error) {
       showToast(error.message, "error");
@@ -306,6 +338,7 @@ function registerEvents() {
     renderBodyMap(data, currentModule, bodyMapState);
   });
   elements.itemChoices.addEventListener("change", (event) => {
+    delete event.target.dataset.view;
     reconcileItemChoice(event.target);
     renderBodyMap(data, currentModule, bodyMapState);
   });
@@ -387,16 +420,16 @@ function registerEvents() {
 // Le service worker fournit le mode hors ligne et remplace l'ancien cache versionné.
 function registerServiceWorker() {
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch((error) => {
-        console.error("Service worker non enregistré.", error);
-      });
+    navigator.serviceWorker.register("./sw.js").catch((error) => {
+      console.error("Service worker non enregistré.", error);
     });
   }
 }
 
 // Restaure le module demandé, branche les contrôles, puis dessine l'écran initial.
 setDefaultDateTime();
+// Rhumato est aussi la valeur par défaut. Seule la présence du fragment
+// distingue une réouverture de ce module d’une arrivée sur l’accueil.
 const initialModule = location.hash.slice(1);
 if (
   ["rhumatologie", "digestif", "symptomes-evenements"].includes(initialModule)
@@ -418,9 +451,11 @@ if (hasStorageReadError()) {
   document.querySelector("main").prepend(warning);
 }
 registerEvents();
+document.body.inert = false;
+document.body.setAttribute("aria-busy", "false");
 registerServiceWorker();
 
-if (currentModule !== "rhumatologie") {
+if (initialModule === currentModule) {
   try {
     setActivePage("module", currentModule);
   } catch (error) {
@@ -444,6 +479,18 @@ function scheduleDailyRefresh() {
   );
 }
 
+// Un avertissement persistant évite de perdre un brouillon par rechargement automatique.
+function checkRevision() {
+  const banner = document.querySelector("#stale-warning");
+  try {
+    banner.hidden = hasStorageReadError() || !isStale();
+  } catch {
+    banner.hidden = false;
+  }
+}
+window.addEventListener("storage", checkRevision);
+window.addEventListener("pageshow", checkRevision);
+window.addEventListener("focus", checkRevision);
 window.addEventListener("focus", refreshDailyActions);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshDailyActions();

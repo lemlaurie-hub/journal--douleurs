@@ -25,18 +25,20 @@ export const BODY_MAP_REGIONS = {
   },
   "arm-right": {
     name: "Bras droit",
-    front: ["Bras droit", "Coude droit (avant)", "Avant-bras droit"],
+    front: ["Bras droit", "Biceps droit", "Coude droit (avant)", "Avant-bras droit"],
     back: [
       "Arrière du bras droit",
+      "Triceps droit",
       "Coude droit (arrière)",
       "Arrière de l’avant-bras droit",
     ],
   },
   "arm-left": {
     name: "Bras gauche",
-    front: ["Bras gauche", "Coude gauche (avant)", "Avant-bras gauche"],
+    front: ["Bras gauche", "Biceps gauche", "Coude gauche (avant)", "Avant-bras gauche"],
     back: [
       "Arrière du bras gauche",
+      "Triceps gauche",
       "Coude gauche (arrière)",
       "Arrière de l’avant-bras gauche",
     ],
@@ -214,7 +216,7 @@ export function getEntrySelections(entry) {
   });
 }
 
-/** Construit le nom historique d'un élément, éventuellement avec son côté. */
+/** Ajoute le côté au libellé fourni par l’appelant (actuel ou conservé). */
 export function formatSelectionLabel(item, regionId = "") {
   const region = BODY_MAP_REGIONS[regionId];
   return region ? `${item.label} — ${region.name}` : item.label;

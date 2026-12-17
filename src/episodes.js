@@ -1,5 +1,6 @@
+import { observationTime as timestamp, civilDay, validateCivilDay } from "./time.js";
 import { getEntrySelections, normalizeItemLocations } from "./body-map.js";
-import { normalizeLevels } from "./entries.js?v=4.8.2";
+import { normalizeLevels } from "./entries.js?v=4.9.0";
 import {
   CRITERIA,
   getItemConfig,
@@ -9,19 +10,15 @@ import {
 } from "./criteria.js";
 
 // Un seul moteur temporel pour Rhumato, symptômes digestifs et symptômes libres.
-// Une ancienne saisie groupée n'est jamais décomposée ou réidentifiée au stockage.
+// Exemple : une ancienne saisie contient les deux bras. rawEntryId retrouve
+// la ligne, targetKey choisit le bras. targetStates ne stocke que les écarts
+// propres à ce bras. Clôturer le droit ne doit jamais clôturer le gauche.
+// Pour une saisie récente, sourceGroupId relie les fiches du même geste,
+// sans signifier qu’elles décrivent une douleur unique.
 export const targetKey = ({ itemId, regionId = "" }) =>
   JSON.stringify([itemId, regionId]);
 const makeId = (prefix) =>
   `${prefix}-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
-
-function timestamp(value) {
-  if (typeof value !== "string" || !Number.isFinite(Date.parse(value)))
-    throw new Error("Choisis une date et une heure valides.");
-  if (Date.parse(value) > Date.now())
-    throw new Error("La date ne peut pas être dans le futur.");
-  return new Date(value).toISOString();
-}
 
 /** Vue propre à une zone : les valeurs communes anciennes ne sont pas inventées. */
 export function getEpisodeViews(entry) {
@@ -129,16 +126,28 @@ function samePain(a, b) {
   );
 }
 
-/** Clôture définitive inconnue : le nouvel horaire n'est PAS une heure de fin. */
+// Le début suivant limite les constats sans fixer une heure réelle de fin.
+// Une saisie tardive doit rencontrer la même limite que dans l’ordre naturel.
 function closePrevious(data, fresh) {
+  let following;
   for (const source of data.entries) {
     for (const previous of getEpisodeViews(source)) {
-      if (
-        !samePain(previous, fresh) ||
-        previous.endedAt ||
-        previous.closedUnknown ||
-        Date.parse(previous.occurredAt) >= Date.parse(fresh.occurredAt)
-      )
+      if (!samePain(previous, fresh) ||
+          (previous.ongoing === false && previous.occurrenceGroupId)) continue;
+      const delta = Date.parse(previous.occurredAt) - Date.parse(fresh.occurredAt);
+      if (delta === 0) throw new Error("Un épisode identique commence déjà à cette heure. Vérifie l’historique.");
+      if (delta > 0) {
+        if (!following || Date.parse(previous.occurredAt) < Date.parse(following.occurredAt))
+          following = previous;
+        continue;
+      }
+      if (Date.parse(previous.endedAt) > Date.parse(fresh.occurredAt))
+        throw new Error("Ce début précède la fin de l’épisode précédent.");
+      if (previous.endedAt) continue;
+      // Exemple : 10 h puis midi existent. Insérer 11 h doit aussi borner
+      // le premier épisode à 11 h, sans inventer ni déplacer une fin réelle.
+      if (previous.closedUnknown &&
+          !(Date.parse(previous.closure?.nextEpisodeAt) > Date.parse(fresh.occurredAt)))
         continue;
       if (Date.parse(lastPresence(previous)) >= Date.parse(fresh.occurredAt)) {
         throw new Error(
@@ -156,6 +165,46 @@ function closePrevious(data, fresh) {
       });
     }
   }
+  if (following) return {
+    closedUnknown: true,
+    closure: {
+      recordedAt: new Date().toISOString(),
+      nextEpisodeAt: following.occurredAt,
+      reason: "new-episode",
+      triggerId: following.id,
+    },
+  };
+}
+
+// Une correction de midi vers 11 h déplace aussi la limite du suivi précédent.
+// Valider toutes les cibles avant de toucher la première, y compris les saisies groupées.
+export function adjustPreviousBounds(data, entry, occurredAt) {
+  if (Date.parse(occurredAt) === Date.parse(entry.occurredAt)) return;
+  if (entry.ongoing === false && entry.occurrenceGroupId) return;
+  if (Date.parse(occurredAt) >= Date.parse(entry.closure?.nextEpisodeAt))
+    throw new Error("Ce début dépasserait l’épisode suivant.");
+  const affected = [];
+  for (const source of data.entries) {
+    if (source.id === entry.id) continue;
+    for (const other of getEpisodeViews(source)) {
+      if (!samePain(other, entry)) continue;
+      const limit = Date.parse(occurredAt);
+      const start = Date.parse(other.occurredAt);
+      if (other.closure?.triggerId === entry.id) {
+        if (Date.parse(lastPresence(other)) >= limit || Date.parse(other.endedAt) > limit)
+          throw new Error("Ce début chevauche un constat ou la fin de l’épisode précédent.");
+        affected.push(other);
+      } else if (start === limit ||
+        (start < limit && Date.parse(other.endedAt) > limit) ||
+        (start > limit && start < Date.parse(entry.occurredAt))) {
+        throw new Error("Ce début chevauche un autre épisode. Vérifie les heures.");
+      }
+    }
+  }
+  for (const other of affected)
+    patchTarget(data, other.id, other.targetKey, {
+      closure: { ...other.closure, nextEpisodeAt: occurredAt },
+    });
 }
 
 /** Nouvelle saisie commune : un épisode par élément ET côté, transaction atomique. */
@@ -178,6 +227,7 @@ export function createIndependentEntries(data, input) {
       (candidate) => candidate.id === selection.itemId,
     );
     const rhumato = item.family === "rhumatologie";
+    const mapView = input.mapViews?.[targetKey(selection)];
     const legacyScale =
       rhumato || (item.family !== "digestif" && input.levels?.length);
     const config = legacyScale ? null : getItemConfig(item);
@@ -188,11 +238,13 @@ export function createIndependentEntries(data, input) {
     const entry = {
       id: makeId("entry"),
       itemIds: [item.id],
+      ...(rhumato && mapView ? { mapView } : {}),
       ...(selection.regionId
         ? { itemLocations: { [item.id]: [selection.regionId] } }
         : {}),
       levels,
       occurredAt,
+      localDate: civilDay(occurredAt),
       note: String(input.note ?? values.comment ?? "").trim(),
       ongoing:
         legacyScale ||
@@ -217,7 +269,7 @@ export function createIndependentEntries(data, input) {
         ["stillPresent", "finish"].includes(criterion),
       )
     )
-      closePrevious(next, view);
+      Object.assign(entry, closePrevious(next, view));
     next.entries.push(entry);
     created.push(entry);
   }
@@ -225,7 +277,7 @@ export function createIndependentEntries(data, input) {
   return created;
 }
 
-/** Ajoute ou corrige un constat enrichi. Une heure égale reste un seul constat. */
+/** Ajoute ou corrige un constat enrichi. Un ajout identique est sans effet. Déplacer sur un autre constat est interdit. */
 export function savePresenceCheck(data, entryId, key, input, checkId = null) {
   const entry = getEpisode(data, entryId, key);
   const occurredAt = timestamp(input.occurredAt);
@@ -259,6 +311,7 @@ export function savePresenceCheck(data, entryId, key, input, checkId = null) {
     ...previous,
     id: previous?.id || makeId("constat"),
     occurredAt,
+    ...(previous?.occurredAt !== occurredAt ? { localDate: civilDay(occurredAt) } : {}),
     levels,
     values,
     note: String(input.note ?? values.comment ?? previous?.note ?? ""),
@@ -267,6 +320,7 @@ export function savePresenceCheck(data, entryId, key, input, checkId = null) {
     (row) => row.occurredAt === occurredAt && row.id !== checkId,
   );
   if (duplicate) {
+    if (checkId) throw new Error("Un constat existe déjà à cette heure. Les deux constats sont conservés.");
     if (
       JSON.stringify({
         levels: duplicate.levels || [],
@@ -333,6 +387,7 @@ export function finishEpisode(data, entryId, key, endedAt) {
   // Corriger explicitement une fin inconnue ne réouvre jamais un épisode.
   patchTarget(data, entryId, entry.targetKey, {
     endedAt: end,
+    ...(end !== entry.endedAt ? { endLocalDate: civilDay(end) } : {}),
     closedUnknown: false,
     ongoing: true,
   });
@@ -351,6 +406,7 @@ export function updateEpisode(data, entryId, key, input) {
     checks.push({
       id: makeId("constat"),
       occurredAt: entry.occurredAt,
+      ...(entry.localDate ? { localDate: entry.localDate } : {}),
       levels: [...(entry.levels || [])],
       values: { ...(entry.values || {}) },
       note: entry.note || "",
@@ -371,8 +427,10 @@ export function updateEpisode(data, entryId, key, input) {
   }
   const levels = input.levels?.length ? normalizeLevels(input.levels) : [];
   const values = valuesFor(input.values, entry.values);
+  adjustPreviousBounds(data, entry, occurredAt);
   patchTarget(data, entryId, entry.targetKey, {
     occurredAt,
+    ...(occurredAt !== entry.occurredAt ? { localDate: civilDay(occurredAt) } : {}),
     levels,
     values,
     note: String(input.note ?? values.comment ?? entry.note ?? ""),
@@ -397,6 +455,7 @@ export function addOccurrence(
       ? { itemLocations: structuredClone(source.itemLocations) }
       : {}),
     occurredAt,
+    localDate: civilDay(occurredAt),
     levels: [],
     values: {},
     note: "",
@@ -464,6 +523,10 @@ export function getEvolution(previous, current) {
 /** Validation additive des champs modernes, appelée au chargement et au transfert. */
 export function validateEpisodeExtensions(entry) {
   if (!entry || typeof entry !== "object") throw new Error("Épisode invalide.");
+  if (entry.mapView !== undefined && !["front", "back"].includes(entry.mapView))
+    throw new Error("Vue de carte invalide.");
+  if (entry.localDate !== undefined) validateCivilDay(entry.localDate);
+  if (entry.endLocalDate !== undefined) validateCivilDay(entry.endLocalDate);
   if (entry.configSnapshot !== undefined) normalizeConfig(entry.configSnapshot);
   if (entry.values !== undefined) normalizeValues(entry.values);
   if (
@@ -503,6 +566,7 @@ export function validateEpisodeExtensions(entry) {
             Date.parse(entry.closure.nextEpisodeAt))
       )
         throw new Error("Constat enrichi invalide.");
+      if (check.localDate !== undefined) validateCivilDay(check.localDate);
       ids.add(check.id);
       hours.add(check.occurredAt);
       if (check.levels?.length) normalizeLevels(check.levels);

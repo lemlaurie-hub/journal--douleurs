@@ -1,3 +1,4 @@
+import { validateData } from "./transfer.js";
 import { transactData } from "./transactions.js";
 import { reclassifyKnownV3Items } from "./catalog.js";
 import { validateDigestive } from "./digestive.js";
@@ -14,6 +15,26 @@ const SCHEMA_VERSION = 1;
 // Une erreur de lecture bloque les écritures jusqu'au prochain chargement réussi.
 // Le JSON original reste ainsi récupérable au lieu d'être remplacé par une base vide.
 let storageReadFailed = false;
+// La chaîne exacte sert de révision, sans ajouter de champ aux anciens journaux.
+let revision = null;
+
+export function readSource() {
+  return localStorage.getItem(STORAGE_KEY);
+}
+
+export function isStale() {
+  return revision !== readSource();
+}
+
+// Deux pages peuvent partir de la même révision. Le verrou couvre la comparaison
+// ET l’écriture. La seconde page doit garder sa fiche si la première a écrit.
+export function withJournalLock(action) {
+  if (globalThis.navigator?.locks?.request)
+    return navigator.locks.request(STORAGE_KEY, action);
+  // Sur un ancien navigateur, la comparaison protège des révisions périmées,
+  // mais ne peut pas garantir l’exclusion de deux écritures simultanées.
+  return action();
+}
 
 /** Valeurs par défaut d'une installation sans données V4. */
 function createEmptyData() {
@@ -31,8 +52,9 @@ function createEmptyData() {
 export function loadData() {
   storageReadFailed = false;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createEmptyData();
+    const raw = readSource();
+    revision = raw;
+    if (raw === null) return createEmptyData();
     const parsed = JSON.parse(raw);
 
     // Un format inconnu bloque toute écriture : ne pas remplacer l’historique.
@@ -54,11 +76,9 @@ export function loadData() {
           ? parsed.settings
           : { theme: "system" },
     };
-    validateDigestive(data.digestive);
-    data.catalog.forEach((item) => {
-      if (item.config !== undefined) normalizeConfig(item.config);
-    });
-    data.entries.forEach(validateEpisodeExtensions);
+    // Certaines fiches anciennes omettent les niveaux. Seule la vue de
+    // validation les complète, sans réécrire la source ni inventer de valeur.
+    validateData({ ...data, entries: data.entries.map(entry => ({ levels: [], ...entry })) });
 
     // Correction additive et idempotente : les migraines exactes importées de
     // la V3 deviennent des symptômes. Les observations et leurs dates restent intactes.
@@ -112,7 +132,11 @@ export function saveData(data) {
         : { theme: "system" },
   };
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(safeData));
+  const serialized = JSON.stringify(safeData);
+  if (isStale())
+    throw new Error("Une autre fenêtre a modifié le journal. Garde cette fiche ouverte, copie ta saisie puis recharge avant de la reprendre.");
+  localStorage.setItem(STORAGE_KEY, serialized);
+  revision = serialized;
 }
 
 /** Expose la clé pour les tests sans la dupliquer dans leurs fixtures. */

@@ -25,9 +25,9 @@ export function calculateStats(data, { moduleId = null } = {}) {
     }
     sourceIds.add(view.rawEntryId);
     getPresenceChecks(view).forEach((check) =>
-      days.add(localDate(check.occurredAt)),
+      days.add(check.localDate || localDate(check.occurredAt)),
     );
-    if (view.endedAt) days.add(localDate(view.endedAt));
+    if (view.endedAt) days.add(view.endLocalDate || localDate(view.endedAt));
     if (view.ongoing && !view.endedAt && !view.closedUnknown)
       ongoingIds.add(view.rawEntryId);
     const { itemId, regionId } = view;

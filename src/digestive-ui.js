@@ -1,5 +1,6 @@
+import { setupCalendar } from "./transit-calendar.js";
 import { bindNumericRange } from "./criteria-ui.js";
-import { openDialog, closeDialog } from "./dialogs.js";
+import { openDialog, closeDialog, readCivilTime } from "./dialogs.js";
 import { openDigestiveSymptom } from "./episode-ui.js";
 import {
   BRISTOL,
@@ -22,6 +23,7 @@ let notify;
 let editingId = null;
 let editingConditionId = null;
 let originalEvent = null;
+let renderCalendar;
 
 function node(tag, text, className = "") {
   const element = document.createElement(tag);
@@ -43,11 +45,11 @@ function dateInput(value) {
 }
 
 /** Affiche une erreur sans fermer le formulaire ni perdre les choix. */
-function attempt(action) {
+async function attempt(action) {
   const errorField = $("#transit-error");
   errorField.textContent = "";
   try {
-    action();
+    await action();
   } catch (error) {
     // La transaction n'a pas publié sa copie en cas d'échec : aucune
     // restauration locale, qui risquerait d'annuler une écriture réussie.
@@ -104,7 +106,7 @@ function renderConditions(event = null) {
   }
 }
 
-function openTransit(kind, event = null) {
+function openTransit(kind, event = null, date = null) {
   editingId = event?.id || null;
   originalEvent = event;
   const form = $("#transit-form");
@@ -114,6 +116,14 @@ function openTransit(kind, event = null) {
   const passage = form.dataset.kind === "passage";
   $("#transit-title").textContent =
     `${event ? "Modifier : " : ""}${passage ? "Passage aux toilettes" : "Ça s’est échappé"}`;
+  // Pour une saisie passée, demander l’heure réelle plutôt que copier l’heure actuelle.
+  const past = Boolean(date && date !== localDate());
+  $("#transit-at").disabled = past;
+  $("#transit-at").closest("label").hidden = past;
+  $("#cal-time-field").hidden = !past;
+  $("#cal-time").disabled = !past;
+  form.dataset.day = past ? date : "";
+  if (past) $("#cal-time-label").textContent = "Heure du " + date.split("-").reverse().join("/");
   $("#transit-at").value = dateInput(event?.occurredAt || new Date());
   $("#transit-note").value = event?.note || "";
   $("#transit-passage-fields").hidden = !passage;
@@ -143,7 +153,9 @@ function readTransit() {
     originalEvent &&
     $("#transit-at").value === dateInput(originalEvent.occurredAt)
       ? originalEvent.occurredAt
-      : new Date($("#transit-at").value).toISOString();
+      : readCivilTime($("#transit-form").dataset.day
+        ? $("#transit-form").dataset.day + "T" + $("#cal-time").value
+        : $("#transit-at").value);
   return {
     kind: $("#transit-form").dataset.kind,
     occurredAt,
@@ -191,8 +203,8 @@ function renderConditionManager() {
     );
     row.append(
       button(c.active ? "Désactiver" : "Réactiver", () =>
-        attempt(() => {
-          commit((next) =>
+        attempt(async () => {
+          await commit((next) =>
             saveCondition(next, { label: c.label, active: !c.active }, c.id),
           );
         }),
@@ -204,6 +216,7 @@ function renderConditionManager() {
 
 export function renderDigestive() {
   if (!data) return;
+  if ($("#transit-calendar").open) renderCalendar();
   showDay();
   const confirmed = getTransitDay(data, localDate()).noPassage;
   const none = $("#transit-open-none");
@@ -217,6 +230,16 @@ export function setupDigestive(state, transaction, showToast) {
   data = state;
   commit = transaction;
   notify = showToast;
+  renderCalendar = setupCalendar(data, {
+    add: (kind, date) => openTransit(kind, null, date),
+    edit: event => openTransit(event.kind, event),
+    none: openNoPassage,
+    clear: date => attempt(() => commit(next => clearNoPassage(next, date))),
+    remove: id => attempt(() => removeTransit(id)),
+  });
+  $("#transit-calendar").addEventListener("toggle", () => {
+    if ($("#transit-calendar").open) renderCalendar();
+  });
   $("#transit-day").value = localDate();
   $("#transit-day").max = localDate();
   const list = $("#transit-bristol");
@@ -270,26 +293,29 @@ export function setupDigestive(state, transaction, showToast) {
   );
   $("#transit-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    attempt(() => {
-      commit((next) => saveTransit(next, readTransit(), editingId));
+    attempt(async () => {
+      const input = readTransit();
+      const id = editingId;
+      await commit((next) => saveTransit(next, input, id));
       closeDialog($("#transit-dialog"), { saved: true });
       notify("Transit enregistré.");
     });
   });
   $("#transit-day").addEventListener("change", showDay);
-  $("#transit-open-none").addEventListener("click", () => {
-    $("#transit-day").value = localDate();
+  function openNoPassage(date) {
+    $("#transit-day").value = date;
     $("#transit-day").max = localDate();
     showDay();
     openDialog($("#transit-day-dialog"));
-  });
+  }
+  $("#transit-open-none").addEventListener("click", () => openNoPassage(localDate()));
   $("#transit-day-cancel").addEventListener("click", () =>
     closeDialog($("#transit-day-dialog")),
   );
   $("#transit-day-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    attempt(() => {
-      commit((next) => confirmNoPassage(next, $("#transit-day").value));
+    attempt(async () => {
+      await commit((next) => confirmNoPassage(next, $("#transit-day").value));
       closeDialog($("#transit-day-dialog"), { saved: true });
       notify("Absence de passage confirmée pour cette journée.");
     });
@@ -310,11 +336,11 @@ export function setupDigestive(state, transaction, showToast) {
   $("#transit-condition-cancel").addEventListener("click", resetCondition);
   $("#transit-condition-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    attempt(() => {
+    attempt(async () => {
       const existing = getDigestive(data).conditions.find(
         (c) => c.id === editingConditionId,
       );
-      commit((next) =>
+      await commit((next) =>
         saveCondition(
           next,
           {
@@ -327,23 +353,25 @@ export function setupDigestive(state, transaction, showToast) {
       resetCondition();
     });
   });
+  async function removeTransit(id) {
+    if (window.confirm("Supprimer cet enregistrement de transit ?"))
+      await commit(next => deleteTransit(next, id));
+  }
   $("#module-history").addEventListener("click", (event) => {
     const button = event.target.closest(
       "[data-transit-edit],[data-transit-delete],[data-day-clear]",
     );
     if (!button) return;
-    attempt(() => {
+    attempt(async () => {
       if (button.dataset.transitEdit) {
         const transit = getDigestive(data).events.find(
           (row) => row.id === button.dataset.transitEdit,
         );
         if (transit) openTransit(transit.kind, transit);
       } else if (button.dataset.transitDelete) {
-        if (!window.confirm("Supprimer cet enregistrement de transit ?"))
-          return;
-        commit((next) => deleteTransit(next, button.dataset.transitDelete));
+        await removeTransit(button.dataset.transitDelete);
       } else {
-        commit((next) => clearNoPassage(next, button.dataset.dayClear));
+        await commit((next) => clearNoPassage(next, button.dataset.dayClear));
       }
     });
   });

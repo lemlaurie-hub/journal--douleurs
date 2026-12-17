@@ -56,8 +56,12 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
-const db = () =>
-  page.evaluate(() => JSON.parse(localStorage.getItem("journalSante.v4")));
+// Le verrou entre fenêtres rend la sauvegarde asynchrone.
+const idle = () => page.locator('body[aria-busy="false"]').waitFor({ state: "attached" });
+async function db() {
+  await idle();
+  return page.evaluate(() => JSON.parse(localStorage.getItem("journalSante.v4")));
+}
 const chooseDate = (value) => page.locator("#episode-at").fill(value);
 let checks = 0;
 function ok(label) {
@@ -67,6 +71,7 @@ function ok(label) {
 
 async function seed() {
   await page.goto(base);
+  await idle();
   await page.evaluate(async () => {
     const { mergeBackup } = await import("./src/transfer.js");
     const { createIndependentEntries } = await import("./src/episodes.js");
@@ -141,6 +146,7 @@ async function seed() {
     localStorage.setItem("journalSante.v4", JSON.stringify(data));
   });
   await page.goto(base);
+  await idle();
   await page.evaluate(() => {
     window.failJournalWrites = false;
     const original = Storage.prototype.setItem;
@@ -221,6 +227,7 @@ try {
   before = await seed();
   await fail(true);
   await page.locator("#open-settings").click();
+  await idle();
   await failureIsAtomic(before);
   assert.equal(await page.locator("#settings-dialog").isVisible(), false);
   await fail(false);
@@ -230,6 +237,7 @@ try {
   await page.locator("#catalog-label").fill("Test catalogue");
   await fail(true);
   await page.locator("#save-catalog-item").click();
+  await idle();
   await failureIsAtomic(before);
   assert.equal(await page.locator("#catalog-dialog").isVisible(), true);
   await fail(false);
@@ -243,14 +251,17 @@ try {
   await page.locator('[data-open-module="digestif"]').click();
   await page.locator("#transit-open-passage").click();
   await page.locator('#transit-form button[type="submit"]').click();
+  await idle();
   await failureIsAtomic(before);
   await page.locator('#transit-bristol input[value="4"]').check();
   await fail(true);
   await page.locator('#transit-form button[type="submit"]').click();
+  await idle();
   await failureIsAtomic(before);
   assert.equal(await page.locator("#transit-dialog").isVisible(), true);
   await fail(false);
   await page.locator('#transit-form button[type="submit"]').click();
+  await idle();
   assert.equal(
     (await db()).digestive.events.length,
     before.digestive.events.length + 1,
@@ -264,18 +275,22 @@ try {
   await fail(true);
   page.once("dialog", (d) => d.accept());
   await page.locator(`[data-transit-delete="${transit.id}"]`).click();
+  await idle();
   await failureIsAtomic(before);
   await fail(false);
   page.once("dialog", (d) => d.accept());
   await page.locator(`[data-transit-delete="${transit.id}"]`).click();
+  await idle();
   assert.equal((await db()).digestive.events.length, 0);
   before = await db();
   const day = before.digestive.days[0];
   await fail(true);
   await page.locator(`[data-day-clear="${day.date}"]`).click();
+  await idle();
   await failureIsAtomic(before);
   await fail(false);
   await page.locator(`[data-day-clear="${day.date}"]`).click();
+  await idle();
   assert.equal((await db()).digestive.days.length, 0);
   ok(
     "historique transit/journées : suppressions atomiques et reprise sans doublon",
@@ -283,11 +298,13 @@ try {
 
   before = await seed();
   await page.locator("#open-settings").click();
+  await idle();
   await page.locator("#transit-open-conditions").click();
   before = await db();
   await page.locator("#transit-condition-label").fill("Condition de test");
   await fail(true);
   await page.locator("#transit-condition-save").click();
+  await idle();
   await failureIsAtomic(before);
   assert.equal(
     await page.locator("#transit-condition-label").inputValue(),
@@ -295,6 +312,7 @@ try {
   );
   await fail(false);
   await page.locator("#transit-condition-save").click();
+  await idle();
   assert.equal(
     (await db()).digestive.conditions.length,
     before.digestive.conditions.length + 1,
@@ -308,6 +326,7 @@ try {
   await page.locator("#episode-location").fill("Intestins");
   await fail(true);
   await page.locator('#episode-form button[type="submit"]').click();
+  await idle();
   await failureIsAtomic(before);
   assert.equal(
     (await db()).entries.find((e) => e.itemIds[0] === "cramp").closedUnknown,
@@ -315,6 +334,7 @@ try {
   );
   await fail(false);
   await page.locator('#episode-form button[type="submit"]').click();
+  await idle();
   assert.equal(
     (await db()).entries.find((e) => e.itemIds[0] === "cramp").closedUnknown,
     true,
@@ -327,15 +347,18 @@ try {
   await page.locator('[data-open-module="digestif"]').click();
   await fail(true);
   await page.locator("#today-occurrences button").click();
+  await idle();
   await failureIsAtomic(before);
   assert.equal(await page.locator("#episode-dialog").isVisible(), false);
   await fail(false);
   await page.locator("#today-occurrences button").click();
+  await idle();
   const created = (await db()).entries.at(-1);
   before = await db();
   await page.locator("#episode-discomfort").fill("4");
   await fail(true);
   await page.locator('#episode-form button[type="submit"]').click();
+  await idle();
   await failureIsAtomic(before);
   assert.equal((await db()).entries.at(-1).id, created.id);
   assert.equal(await page.locator("#episode-dialog").isVisible(), true);
@@ -402,6 +425,7 @@ try {
     localStorage.setItem("journalSante.v4", JSON.stringify(data));
   });
   await page.reload();
+  await idle();
   await page.locator('[data-open-module="rhumatologie"]').click();
   await page.locator("#module-statistics summary").click();
   assert.equal(

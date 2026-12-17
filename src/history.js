@@ -11,10 +11,11 @@ import { getDigestive, localDate } from "./digestive.js";
 // le tri ni l'identité des observations. Les rapports pourront la réutiliser.
 export function getHistoryRows(data, { moduleId = null } = {}) {
   const rows = [];
+  const catalog = new Map(data.catalog.map(item => [item.id, item]));
   for (const source of data.entries) {
     for (const episode of getEpisodeViews(source)) {
       const item =
-        data.catalog.find((candidate) => candidate.id === episode.itemId) ||
+        catalog.get(episode.itemId) ||
         episode.itemSnapshot;
       const family = item?.family || "autre";
       if (!isItemInModule({ family }, moduleId)) continue;
@@ -22,9 +23,12 @@ export function getHistoryRows(data, { moduleId = null } = {}) {
         kind: "episode",
         id: `${source.id}:${episode.targetKey}`,
         occurredAt: episode.occurredAt,
-        date: localDate(episode.occurredAt),
+        date: episode.localDate || localDate(episode.occurredAt),
         family,
         episode,
+        // Les actions disponibles suivent les paramètres. Les anciennes
+        // mesures restent consultables grâce à configSnapshot dans l’éditeur.
+        actions: item?.config?.criteria ?? episode.configSnapshot?.criteria,
         // Le nom courant suit un renommage ; le libellé d’origine reste sauvegardé.
         label:
           item?.label || episode.itemSnapshot?.label || "Élément indisponible",
@@ -95,7 +99,7 @@ export function getFollowupRows(data, now = Date.now()) {
     .filter((row) => {
       const episode = row.episode;
       if (!episode || episode.endedAt || episode.closedUnknown) return false;
-      const criteria = episode.configSnapshot?.criteria;
+      const criteria = row.actions;
       if (
         criteria &&
         !criteria.some((key) => ["stillPresent", "finish"].includes(key))
@@ -121,10 +125,7 @@ export function getTodayOccurrenceRows(data, now = new Date()) {
       seen.has(row.episode.itemId)
     )
       return false;
-    const item = data.catalog.find((item) => item.id === row.episode.itemId);
-    const criteria =
-      item?.config?.criteria || row.episode.configSnapshot?.criteria || [];
-    if (!criteria.includes("newOccurrence")) return false;
+    if (!row.actions?.includes("newOccurrence")) return false;
     seen.add(row.episode.itemId);
     return true;
   });

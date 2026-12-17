@@ -56,8 +56,12 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
-const db = () =>
-  page.evaluate(() => JSON.parse(localStorage.getItem("journalSante.v4")));
+// Le verrou entre fenêtres rend la sauvegarde asynchrone.
+const idle = () => page.locator('body[aria-busy="false"]').waitFor({ state: "attached" });
+async function db() {
+  await idle();
+  return page.evaluate(() => JSON.parse(localStorage.getItem("journalSante.v4")));
+}
 const chooseDate = (value) => page.locator("#episode-at").fill(value);
 let checks = 0;
 function ok(label) {
@@ -66,6 +70,7 @@ function ok(label) {
 }
 try {
   await page.goto(base);
+  await idle();
   await page.evaluate(() =>
     Promise.race([
       navigator.serviceWorker.ready,
@@ -75,6 +80,7 @@ try {
     ]),
   );
   await page.reload();
+  await idle();
   await page.locator('[data-open-module="digestif"]').click();
   const add = await page.locator("#transit-open-passage").boundingBox();
   const none = await page.locator("#transit-open-none").boundingBox();
@@ -91,6 +97,7 @@ try {
   );
   await page.locator("#transit-open-none").click();
   await page.locator('#transit-day-form button[type="submit"]').click();
+  await idle();
   assert.equal(
     await page.locator("#transit-open-none").getAttribute("aria-pressed"),
     "true",
@@ -99,6 +106,7 @@ try {
   await page.locator("#transit-open-passage").click();
   await page.locator('#transit-bristol input[value="4"]').check();
   await page.locator('#transit-form button[type="submit"]').click();
+  await idle();
   assert.equal(
     await page.locator("#transit-open-none").getAttribute("aria-pressed"),
     "false",
@@ -106,6 +114,7 @@ try {
   ok("boutons côte à côte, Aucun confirmé puis annulé par passage du jour");
 
   await page.locator("#open-settings").click();
+  await idle();
   assert.equal(
     await page.locator("#catalog-list [data-edit-catalog]").count(),
     7,
@@ -115,8 +124,10 @@ try {
   await page.locator(`[data-edit-catalog="${nausea.id}"]`).click();
   await page.locator("#catalog-label").fill("Nausée personnelle");
   await page.locator("#save-catalog-item").click();
+  await idle();
   await page.locator("#close-settings").click();
   await page.locator("#open-settings").click();
+  await idle();
   assert.equal(
     await page.locator("#catalog-list [data-edit-catalog]").count(),
     7,
@@ -124,6 +135,7 @@ try {
   await page.locator("#transit-open-conditions").click();
   await page.locator("#transit-condition-label").fill("Position inhabituelle");
   await page.locator("#transit-condition-save").click();
+  await idle();
   await page.locator("#transit-conditions-close").click();
   await page.locator("#close-settings").click();
   assert.equal((await db()).entries.length, 0);
@@ -212,14 +224,17 @@ try {
     "range",
   );
   await page.locator('#episode-form button[type="submit"]').click();
+  await idle();
   assert.equal(await page.locator("#today-occurrences button").count(), 1);
   const before = (await db()).entries.length;
   await page.locator("#today-occurrences button").click();
+  await idle();
   assert.equal(await page.locator("#episode-dialog").isVisible(), true);
   await page.locator("#episode-cancel").click();
   assert.equal((await db()).entries.length, before + 1);
   assert.equal(await page.locator("#today-occurrences button").count(), 1);
   await page.reload();
+  await idle();
   assert.equal(await page.locator("#today-occurrences button").count(), 1);
   ok("remontées : réglette et raccourci du jour persistant après rechargement");
 
@@ -237,6 +252,7 @@ try {
     "true",
   );
   await page.locator('#episode-form button[type="submit"]').click();
+  await idle();
   assert.equal(
     Object.hasOwn((await db()).entries.at(-1).values, "discomfort"),
     false,
@@ -257,11 +273,13 @@ try {
     .getByRole("button", { name: "Non renseigné" })
     .click();
   await page.locator('#episode-form button[type="submit"]').click();
+  await idle();
   assert.equal(
     Object.hasOwn((await db()).entries.at(-1).values, "discomfort"),
     false,
   );
   await page.locator("#open-settings").click();
+  await idle();
   await page.locator("#settings-family").selectOption("rhumatologie");
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#settings-dialog").isVisible(), false);
@@ -296,6 +314,7 @@ try {
     localStorage.setItem("journalSante.v4", JSON.stringify(data));
   });
   await page.goto(base);
+  await idle();
   assert.equal(
     await page.locator('#home-followup [data-episode-command="still"]').count(),
     2,
@@ -342,6 +361,7 @@ try {
   });
   await page.locator("#episode-at").fill(realEnd);
   await page.locator('#episode-form button[type="submit"]').click();
+  await idle();
   const knownViews = await page.evaluate(async () => {
     const { getEpisodeViews } = await import("./src/episodes.js");
     const data = JSON.parse(localStorage.getItem("journalSante.v4"));
@@ -364,6 +384,7 @@ try {
     assert.equal(left.y, right.y);
     assert.ok(left.height >= 44 && right.height >= 44);
     await page.locator("#open-settings").click();
+    await idle();
     assert.ok(
       await page
         .locator("#settings-dialog")
@@ -379,11 +400,14 @@ try {
   );
   await context.setOffline(true);
   await page.reload();
+  await idle();
   await page.locator("#today-occurrences button").click();
+  await idle();
   assert.equal(await page.locator("#episode-dialog").isVisible(), true);
   await page.locator("#episode-cancel").click();
   const offlineCount = (await db()).entries.length;
   await page.reload();
+  await idle();
   assert.equal((await db()).entries.length, offlineCount);
   ok("raccourci et sauvegarde disponibles hors ligne");
   await context.setOffline(false);
@@ -410,6 +434,7 @@ try {
     localStorage.setItem("journalSante.v4", JSON.stringify(data));
   });
   await page.goto(base);
+  await idle();
   const timedBefore = (await db()).entries;
   assert.equal(
     await page.locator('#home-followup [data-episode-command="still"]').count(),
