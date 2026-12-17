@@ -2,6 +2,20 @@
 
 Ce document sert de passation pour tout assistant qui reprend le projet **Journal de suivi santé**. Il décrit la méthode de travail convenue avec l’utilisatrice. Le dépôt reste la source de vérité technique : toujours lire le code réel avant d'agir.
 
+## Passation Codex — 17 décembre 2026
+
+**Point de départ :** `main` est à `158298b1bfc98f386504b88bb3eb8092b2716b75` (V4.8.2, confirmée par le service worker et l’audit consolidé). Les mentions historiques « non publiée » et « version distante 4.8.1 » décrivent le moment de rédaction de ces sections, pas l’état courant. Lors de la précédente vérification, les fichiers de GitHub Pages correspondaient à cette révision et les 130 tests Node passaient. Ne pas en déduire la version chargée par le cache du téléphone. La présente passation ne relance aucun test sur appareil. Les 37 parcours Chromium et sept matrices (14 combinaisons) sont documentés dans le [bilan consolidé](docs/BILAN_AUDIT_GENERAL_2026_10_27.md).
+
+**À préserver :**
+- PWA locale, installable et hors ligne. Import V3 → V4 additif, dédupliqué et sans suppression ; schéma 1, format de sauvegarde 3 à cette révision. Ne jamais utiliser un journal réel, un export médical ou une capture personnelle comme donnée de test.
+- Les écritures passent par `src/transactions.js` et l’adaptateur de `src/app.js` : un échec de sauvegarde ne doit changer ni les données persistées ni l’état partagé.
+- `src/episodes.js` et `src/episode-ui.js` portent la logique temporelle et ses formulaires. « Encore maintenant » ouvre la même fiche depuis l’accueil et l’historique, propose la dernière intensité connue de la cible, et ne crée rien si on annule. Zéro et inconnu ne sont pas interchangeables. Un constat a sa propre heure ; une fin inconnue n’est jamais inventée. Une occurrence enregistrée reste présente si l’édition de ses détails est fermée.
+- Digestif : distinguer « aucun passage » de « non renseigné » ; ajouter un passage annule « aucun » pour le jour concerné. Critères personnalisables et facultatifs, réglettes tactiles pour les intensités numériques 0–10. Rhumato : conserver la carte recto/verso, la sélection multiple et la latéralité.
+- Lire la [feuille de route](ROADMAP.md#17-décembre-2026--reprise-codex) avant de proposer un lot. Le pilote des quatre rôles est sur `qualite/quatre-leon`, pas une certification de cette livraison ni un verrou automatique. Garder un code lisible et commenté en français lorsqu’une règle métier le justifie.
+
+**Périmètre :** cette branche contient seulement une mise à jour documentaire. Pour une évolution, discuter du périmètre et attendre le feu vert pour coder, puis un feu vert distinct pour publier. Présenter les preuves par niveau : révision, tests automatiques, parcours navigateur, déploiement, appareil. Pas de modification ou de migration rétroactive des données sans validation explicite.
+
+
 ## Objectif du projet
 
 Construire une application mobile-first de suivi de santé, d'abord centrée sur les douleurs et le suivi rhumatologique, mais extensible au digestif et à d'autres symptômes ou événements. L'application doit rester utilisable hors ligne, préserver strictement l'historique et permettre à terme des exports utiles pour un professionnel de santé.
