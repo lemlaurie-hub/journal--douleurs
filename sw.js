@@ -1,13 +1,14 @@
 // Service worker V4. Incrémenter CACHE_NAME à chaque publication qui change le comportement.
-const CACHE_NAME = "journal-sante-v4-4.9.0";
+const CACHE_NAME = "journal-sante-v4-4.10.0";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=4.9.0",
+  "./styles.css?v=4.10.0",
   "./manifest.webmanifest",
   "./icons/icon.svg",
-  "./src/app.js?v=4.9.0",
+  "./src/app.js?v=4.10.0",
   "./src/storage.js",
+  "./src/settings.js",
   "./src/time.js",
   "./src/transactions.js",
   "./src/criteria.js",
@@ -28,7 +29,7 @@ const APP_SHELL = [
   "./images/bristol-6.webp",
   "./images/bristol-7.webp",
   "./src/catalog.js",
-  "./src/entries.js?v=4.9.0",
+  "./src/entries.js?v=4.10.0",
   "./src/stats.js",
   "./src/ui.js",
   "./src/body-map.js",

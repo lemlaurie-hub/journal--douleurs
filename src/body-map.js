@@ -222,25 +222,52 @@ export function formatSelectionLabel(item, regionId = "") {
   return region ? `${item.label} — ${region.name}` : item.label;
 }
 
+// Une même zone (par exemple le poignet droit) peut apparaître des deux côtés
+// du dessin. On la propose une seule fois dans les paramètres.
+const defaultsByName = new Map();
+for (const [region, views] of Object.entries(BODY_MAP_REGIONS)) {
+  for (const view of ["front", "back"]) {
+    for (const label of views[view]) {
+      const key = label.toLocaleLowerCase("fr");
+      if (!defaultsByName.has(key)) defaultsByName.set(key, { label, positions: [] });
+      defaultsByName.get(key).positions.push({ region, view });
+    }
+  }
+}
+
+export function defaultZone(item) {
+  if (item.family !== "rhumatologie" || item.kind !== "zone") return;
+  // Une zone renommée conserve sa place. Ne jamais en déduire le côté
+  // d’une observation ancienne qui ne l’indiquait pas explicitement.
+  const name = item.mapDefault || item.label;
+  return defaultsByName.get(String(name).toLocaleLowerCase("fr"));
+}
+
+export function missingZones(catalog) {
+  const claimed = new Set(catalog.map(item => defaultZone(item)?.label));
+  return [...defaultsByName.values()]
+    .filter(({ label }) => !claimed.has(label))
+    .map(({ label }) => ({
+      id: "anatomy:" + label, family: "rhumatologie", kind: "zone", label,
+    }));
+}
+
 /** Combine les choix anatomiques par défaut et les éléments personnalisés. */
 export function getBodyMapOptions(catalog, regionId, surface) {
   const zones = catalog.filter(
     (item) => item.family === "rhumatologie" && item.kind === "zone",
   );
   const defaults = getBodyMapDetails(regionId, surface).flatMap((label) => {
-    const item = zones.find(
-      (candidate) =>
-        candidate.label.toLocaleLowerCase("fr") ===
-        label.toLocaleLowerCase("fr"),
-    );
+    const item = zones.find(candidate => defaultZone(candidate)?.label === label);
     // Un rattachement explicite prend le relais de l'ancien classement par nom.
-    return item?.bodyMap
+    return item?.bodyMap || item?.active === false
       ? []
-      : [{ label, itemId: item?.id || "", regionId: "" }];
+      : [{ label: item?.label || label, itemId: item?.id || "", regionId: "" }];
   });
   const custom = zones
     .filter(
       (item) =>
+        item.active !== false &&
         item.bodyMap?.regions.includes(regionId) &&
         item.bodyMap.surfaces.includes(surface),
     )

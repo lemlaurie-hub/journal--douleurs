@@ -33,7 +33,6 @@ const elements = {
   bodyMap: document.querySelector("#body-map"),
   bodyMapFront: document.querySelector("#body-map-front"),
   bodyMapBack: document.querySelector("#body-map-back"),
-  bodyFigureSvg: document.querySelector(".body-figure-svg"),
   bodyMapTitle: document.querySelector("#body-map-title"),
   bodyMapHelp: document.querySelector("#body-map-help"),
   bodyMapOptions: document.querySelector("#body-map-options"),
@@ -47,7 +46,6 @@ const elements = {
   note: document.querySelector("#note"),
   saveEntry: document.querySelector("#save-entry"),
   cancelEdit: document.querySelector("#cancel-edit"),
-  catalogList: document.querySelector("#catalog-list"),
   moduleHistory: document.querySelector("#module-history"),
   catalogDialog: document.querySelector("#catalog-dialog"),
   catalogForm: document.querySelector("#catalog-form"),
@@ -388,9 +386,11 @@ export function getEditingCatalogId() {
 export function openCatalogDialog({
   family = "rhumatologie",
   item = null,
+  locked = false,
+  bindingHint = null,
 } = {}) {
   editingCatalogId = item?.id || null;
-  catalogFamilyLocked = !item && family === "digestif";
+  catalogFamilyLocked = locked || (!item && family === "digestif");
   elements.catalogDialogTitle.textContent = item
     ? "Modifier un élément"
     : "Créer un élément";
@@ -405,7 +405,7 @@ export function openCatalogDialog({
   for (const [id, group] of Object.entries(BODY_MAP_GROUPS)) {
     elements.catalogBodyGroup.add(new Option(group.name, id));
   }
-  const binding = item?.bodyMap;
+  const binding = item?.bodyMap || bindingHint;
   elements.catalogBodyGroup.value = binding
     ? Object.entries(BODY_MAP_GROUPS).find(([, group]) =>
         binding.regions.every((id) => group.regions.includes(id)),
@@ -516,49 +516,13 @@ function renderHistory(data, target, options = {}) {
   renderUnifiedHistory(data, target, options);
 }
 
-/** Affiche les éléments du module et garde leur classement modifiable. */
-function renderCatalog(data, moduleId) {
-  elements.catalogList.replaceChildren();
-  const items = data.catalog
-    .filter((item) => !moduleId || isItemInModule(item, moduleId))
-    .sort((a, b) => a.label.localeCompare(b.label, "fr"));
-  if (items.length === 0) {
-    elements.catalogList.append(
-      createEmptyMessage("Aucun élément dans ce module. Tu peux en créer un."),
-    );
-    return;
-  }
-
-  for (const item of items) {
-    const row = document.createElement("div");
-    row.className = "catalog-row";
-    const main = document.createElement("div");
-    const title = document.createElement("strong");
-    title.textContent = item.label;
-    const meta = document.createElement("span");
-    meta.className = "muted";
-    const placement = item.bodyMap
-      ? ` · ${item.bodyMap.regions.map((id) => BODY_MAP_REGIONS[id]?.name).join(", ")} · ${item.bodyMap.surfaces.map((view) => (view === "front" ? "face" : "dos")).join(" / ")}`
-      : "";
-    meta.textContent = `${getFamilyLabel(item.family)} · ${getKindLabel(item.kind)}${placement}`;
-    const editButton = document.createElement("button");
-    editButton.type = "button";
-    editButton.className = "button button-secondary button-small";
-    editButton.dataset.editCatalog = item.id;
-    editButton.textContent = "Modifier";
-    main.append(title, meta);
-    row.append(main, editButton);
-    elements.catalogList.append(row);
-  }
-}
-
 /** Construit les cases de saisie tout en conservant les anciens choix édités. */
 function renderItemChoices(data, moduleId, selected = []) {
   elements.itemChoices.replaceChildren();
   const selectedKeys = new Set(selected.map(selectionKey));
   const included = new Set(selected.map((choice) => choice.itemId));
   const items = data.catalog.filter(
-    (item) => isItemInModule(item, moduleId) || included.has(item.id),
+    (item) => (item.active !== false && isItemInModule(item, moduleId)) || included.has(item.id),
   );
   if (items.length === 0) {
     elements.itemChoices.append(
@@ -608,6 +572,37 @@ function renderItemChoices(data, moduleId, selected = []) {
   }
 }
 
+// Une seule conversion des coordonnées pour les réglages et la saisie.
+// Chaque dessin garde sa vue et sa sélection, sans agir sur l’autre.
+export function positionFigure(figure, state) {
+  const svg = figure.querySelector(".body-figure-svg");
+  svg.dataset.view = state.view;
+  svg.setAttribute("aria-label", state.view === "front" ? "Corps de face" : "Corps de dos");
+  figure
+    .querySelectorAll(".body-side-left, .body-side-right")
+    .forEach((side) => {
+      const isLeft = side.classList.contains("body-side-left");
+      side.textContent =
+        state.view === "back"
+          ? isLeft
+            ? "gauche"
+            : "droite"
+          : isLeft
+            ? "droite"
+            : "gauche";
+    });
+  figure.querySelectorAll("[data-body-region]").forEach((button) => {
+    const x = Number(button.dataset.x);
+    button.style.left = `${(state.view === "back" ? 300 - x : x) / 3}%`;
+    button.style.top = `${Number(button.dataset.y) / 5.4}%`;
+    button.setAttribute("aria-pressed", String(button.dataset.bodyRegion === state.region));
+    button.classList.toggle(
+      "is-selected",
+      button.dataset.bodyRegion === state.region,
+    );
+  });
+}
+
 /** Met à jour le bonhomme, les choix détaillés et le résumé des zones cochées. */
 export function renderBodyMap(data, moduleId, state) {
   const isRhumato = moduleId === "rhumatologie";
@@ -628,31 +623,7 @@ export function renderBodyMap(data, moduleId, state) {
   );
   elements.bodyMapFront.classList.toggle("is-active", state.view === "front");
   elements.bodyMapBack.classList.toggle("is-active", state.view === "back");
-  elements.bodyFigureSvg.dataset.view = state.view;
-  elements.bodyFigureSvg.setAttribute("aria-label", state.view === "front" ? "Corps de face" : "Corps de dos");
-  document
-    .querySelectorAll(".body-side-left, .body-side-right")
-    .forEach((side) => {
-      const isLeft = side.classList.contains("body-side-left");
-      side.textContent =
-        state.view === "back"
-          ? isLeft
-            ? "gauche"
-            : "droite"
-          : isLeft
-            ? "droite"
-            : "gauche";
-    });
-  document.querySelectorAll("[data-body-region]").forEach((button) => {
-    const x = Number(button.dataset.x);
-    button.style.left = `${(state.view === "back" ? 300 - x : x) / 3}%`;
-    button.style.top = `${Number(button.dataset.y) / 5.4}%`;
-    button.setAttribute("aria-pressed", String(button.dataset.bodyRegion === state.region));
-    button.classList.toggle(
-      "is-selected",
-      button.dataset.bodyRegion === state.region,
-    );
-  });
+  if (elements.bodyMap.querySelector(".body-figure")) positionFigure(elements.bodyMap, state);
 
   const region = BODY_MAP_REGIONS[state.region];
   elements.bodyMapTitle.textContent =
@@ -728,7 +699,7 @@ export function renderAll(
 ) {
   for (const id of Object.keys(MODULES)) {
     const count = data.catalog.filter((item) =>
-      isItemInModule(item, id),
+      item.active !== false && isItemInModule(item, id),
     ).length;
     const target = document.querySelector(`#count-${id}`);
     target.textContent = `${count} élément${count > 1 ? "s" : ""}`;
@@ -739,7 +710,6 @@ export function renderAll(
   renderBodyMap(data, moduleId, bodyMapState);
   renderStats(data, elements.moduleStats, { moduleId });
   renderHistory(data, elements.moduleHistory, { moduleId, actions: true });
-  renderCatalog(data, null);
 }
 
 /** Adapter les choix au module sans modifier le classement des anciennes données. */

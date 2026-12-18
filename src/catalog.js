@@ -1,4 +1,4 @@
-import { normalizeBodyMap } from "./body-map.js";
+import { normalizeBodyMap, defaultZone, missingZones } from "./body-map.js";
 import { DIGESTIVE_PRESETS, normalizeConfig } from "./criteria.js";
 
 // Gestion centralisée du catalogue d'éléments de suivi.
@@ -193,7 +193,7 @@ export function getKindLabel(kind) {
 
 /** Catalogue et propositions utilisent une identité stable après renommage.
  * Les propositions ne créent aucune observation et ne réécrivent pas le passé. */
-export function getDigestiveSymptomChoices(data) {
+export function getDigestiveSymptomChoices(data, includeInactive = false) {
   const existing = data.catalog.filter(
     (item) => item.family === "digestif" && item.kind !== "zone",
   );
@@ -208,7 +208,7 @@ export function getDigestiveSymptomChoices(data) {
       ),
   );
   return [
-    ...existing,
+    ...existing.filter(item => includeInactive || item.active !== false),
     ...missing.map((preset) => ({
       id: `preset:${preset.key}`,
       presetKey: preset.key,
@@ -222,7 +222,7 @@ export function getDigestiveSymptomChoices(data) {
 
 /** Rend les propositions configurables avec le moteur ordinaire du catalogue. */
 export function ensureDigestivePresets(data) {
-  for (const choice of getDigestiveSymptomChoices(data)) {
+  for (const choice of getDigestiveSymptomChoices(data, true)) {
     if (choice.id.startsWith("preset:")) {
       const { id, ...input } = choice;
       createCatalogItem(data, input);
@@ -245,4 +245,45 @@ export function isItemInModule(item, moduleId) {
   if (moduleId === "symptomes-evenements")
     return !["rhumatologie", "digestif"].includes(item?.family);
   return item?.family === moduleId;
+}
+
+// Les sept propositions sont virtuelles tant qu’on ne les utilise pas.
+// Modifier « Nausée » mémorise uniquement cette fiche. Sa clé reste stable
+// après renommage pour que la proposition d’origine ne réapparaisse pas.
+export function settingsItems(data) {
+  const proposals = getDigestiveSymptomChoices(data, true)
+    .filter(item => item.id.startsWith("preset:") && !getCatalogItem(data, item.id));
+  return [...data.catalog, ...proposals, ...missingZones(data.catalog)];
+}
+
+export function saveSettingsItem(data, id, input) {
+  const stored = getCatalogItem(data, id);
+  if (!stored) {
+    const proposal = settingsItems(data).find(item => item.id === id);
+    if (!proposal) throw new Error("Cet élément n’est plus disponible.");
+    const created = createCatalogItem(data, { ...input, presetKey: proposal.presetKey });
+    if (defaultZone(proposal)) created.mapDefault = proposal.label;
+    return created;
+  }
+  const preset = stored.family === "digestif" && DIGESTIVE_PRESETS.find(
+    p => p.label.toLocaleLowerCase("fr") === stored.label.toLocaleLowerCase("fr"),
+  );
+  const originalZone = defaultZone(stored);
+  const item = updateCatalogItem(data, id, input);
+  if (originalZone) item.mapDefault = originalZone.label;
+  if (preset && !item.presetKey) item.presetKey = preset.key;
+  return item;
+}
+
+// L’identifiant reste utilisable par les anciennes fiches et les statistiques.
+// Seules les listes de nouvelles saisies masquent les éléments désactivés.
+export function toggleSettingsItem(data, id) {
+  let item = getCatalogItem(data, id);
+  if (!item) {
+    const suggestion = settingsItems(data).find(row => row.id === id);
+    if (!suggestion) throw new Error("Cet élément n’est plus disponible.");
+    item = createCatalogItem(data, suggestion);
+  }
+  item.active = item.active === false;
+  return item;
 }

@@ -845,20 +845,6 @@ input[type="range"] {
   color: #15552b;
   border-color: #38774a;
 }
-#settings-dialog .dialog-toolbar {
-  justify-content: space-between;
-  align-items: center;
-}
-#settings-dialog h2 {
-  margin: 0;
-}
-#settings-dialog .catalog-row {
-  gap: 0.7rem;
-}
-#settings-dialog .catalog-row > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 #episode-fields .field {
   display: flex;
   flex-direction: column;
@@ -872,16 +858,6 @@ input[type="range"] {
 #episode-fields .field > button {
   order: 2;
   align-self: flex-start;
-}
-
-@media (max-width: 360px) {
-  #settings-dialog .catalog-row {
-    flex-wrap: wrap;
-  }
-  #settings-dialog .catalog-row > div {
-    flex-basis: 150px;
-    flex-grow: 1;
-  }
 }
 
 /* Le signe reste lisible indépendamment de la couleur du jour. */
@@ -968,3 +944,123 @@ input[type="range"] {
   font-size: .79rem;
   white-space: nowrap;
 }
+
+/* Page de paramètres. Le journal reste en arrière-plan à sa position de lecture. */
+body:has(#settings-dialog[open]) { overflow: hidden; }
+#settings-dialog {
+  color: #17313d;
+  background: #f0f5f6;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: none;
+  padding: 0;
+  overscroll-behavior: contain;
+}
+.settings-page {
+  width: min(100%, 680px);
+  margin: auto;
+  padding: 0 16px 70px;
+}
+.settings-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  background: #f0f5f6;
+  z-index: 3;
+  color: #315f74;
+}
+#settings-home-label, .settings-page h3 {
+  color: #486978;
+  font-size: .79rem;
+  font-weight: 750;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.settings-page h3 { margin: 22px 0 9px; }
+.settings-page button, .settings-page summary { cursor: pointer; min-height: 44px; }
+.settings-head button, .setting-toggle {
+  border: none;
+  font-weight: 650;
+  color: #27576a;
+  background: transparent;
+  padding: 0 4px;
+}
+#close-settings { background: white; border-radius: 12px; padding: 0 13px; }
+#settings-title { font-size: 1.65rem; outline: none; line-height: 1.2; }
+#settings-search {
+  background: white;
+  padding: 12px;
+  margin: 16px 0 4px;
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+  border: 1px solid #bbd0d6;
+  border-radius: 12px;
+}
+#settings-menu button, .settings-page details {
+  display: block;
+  width: 100%;
+  background: white;
+  border: 1px solid #d6e4e8;
+  border-radius: 14px;
+  margin-bottom: 8px;
+  text-align: left;
+  color: #17313d;
+  font-weight: 680;
+}
+#settings-menu button { position: relative; padding: 14px 32px 14px 15px; }
+#settings-menu button::after {
+  content: "›";
+  color: #366c7d;
+  font-size: 1.5rem;
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.settings-page small {
+  display: block;
+  font-size: .84rem;
+  color: #486672;
+  font-weight: 450;
+  margin-top: 3px;
+}
+#settings-message:empty { display: none; }
+#settings-message { color: #26586c; overflow-wrap: anywhere; }
+.settings-page summary { padding: 14px 12px; }
+.settings-page details { margin-top: 10px; }
+#settings-create { margin: 14px 0 4px; width: 100%; }
+#settings-digestif > button { width: 100%; }
+.setting-item, .setting-bristol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #e4edef;
+  padding: 6px 12px;
+  font-weight: 400;
+}
+.setting-bristol img { width: 64px; }
+.setting-item button:first-child {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  color: #193e50;
+  border: none;
+  background: none;
+  overflow-wrap: anywhere;
+  padding: 7px 0;
+}
+.setting-item strong::after { content: " ›"; color: #3b7286; }
+.setting-toggle { font-size: .84rem; }
+#settings-map { padding: 0 10px 8px; }
+#settings-map summary { padding-left: 2px; }
+#settings-map .body-map-tabs button, #settings-reset-map { flex: 1; }
+#settings-reset-map { width: 100%; }
+#settings-figure .body-hotspot { min-height: 0; }
+#settings-dialog button:focus-visible { outline: 3px solid #157b96; outline-offset: -2px; }

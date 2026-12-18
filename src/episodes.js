@@ -1,6 +1,6 @@
 import { observationTime as timestamp, civilDay, validateCivilDay } from "./time.js";
 import { getEntrySelections, normalizeItemLocations } from "./body-map.js";
-import { normalizeLevels } from "./entries.js?v=4.9.0";
+import { normalizeLevels } from "./entries.js?v=4.10.0";
 import {
   CRITERIA,
   getItemConfig,

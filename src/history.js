@@ -28,6 +28,7 @@ export function getHistoryRows(data, { moduleId = null } = {}) {
         episode,
         // Les actions disponibles suivent les paramètres. Les anciennes
         // mesures restent consultables grâce à configSnapshot dans l’éditeur.
+        inactive: item?.active === false,
         actions: item?.config?.criteria ?? episode.configSnapshot?.criteria,
         // Le nom courant suit un renommage ; le libellé d’origine reste sauvegardé.
         label:
@@ -125,7 +126,7 @@ export function getTodayOccurrenceRows(data, now = new Date()) {
       seen.has(row.episode.itemId)
     )
       return false;
-    if (!row.actions?.includes("newOccurrence")) return false;
+    if (row.inactive || !row.actions?.includes("newOccurrence")) return false;
     seen.add(row.episode.itemId);
     return true;
   });

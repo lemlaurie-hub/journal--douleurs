@@ -33,7 +33,7 @@ test("le numéro visible correspond aux ressources et au cache hors ligne", () =
   const root = resolve(import.meta.dirname, "..");
   const html = readFileSync(resolve(root, "index.html"), "utf8");
   const worker = readFileSync(resolve(root, "sw.js"), "utf8");
-  const version = html.match(/id="app-version">V([\d.]+)</)[1];
+  const version = html.match(/id="app-version">V([\d.]+(?:-dev\.\d+)?)</)[1];
   assert.ok(worker.includes('CACHE_NAME = "journal-sante-v4-' + version + '"'));
   for (const asset of ["styles.css", "src/app.js"])
     assert.ok(html.includes(asset + "?v=" + version + '"'));

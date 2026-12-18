@@ -1,3 +1,4 @@
+import { setupSettings } from "./settings.js";
 import { transactData } from "./transactions.js";
 import { localDate } from "./digestive.js";
 import { nextDailyRefreshAt } from "./history.js";
@@ -16,10 +17,9 @@ import {
 } from "./storage.js";
 import {
   createCatalogItem,
-  updateCatalogItem,
-  ensureDigestivePresets,
+  saveSettingsItem,
 } from "./catalog.js";
-import { updateEntry } from "./entries.js?v=4.9.0";
+import { updateEntry } from "./entries.js?v=4.10.0";
 import { createBackup, mergeBackup } from "./transfer.js";
 import {
   closeCatalogDialog,
@@ -101,7 +101,7 @@ async function handleCatalogSubmit(event) {
     const input = getCatalogFormInput();
     const item = await transact((next) =>
       catalogId
-        ? updateCatalogItem(next, catalogId, input)
+        ? saveSettingsItem(next, catalogId, input)
         : createCatalogItem(next, input),
     );
     closeCatalogDialog({ saved: true });
@@ -242,25 +242,10 @@ async function handleImport(event) {
 
 // Branche les événements une seule fois, même si l'interface est re-rendue.
 function registerEvents() {
-  document.querySelector("#open-settings").addEventListener("click", async () => {
-    try {
-      // Catalogue commun : les prédéfinis deviennent configurables sans saisie.
-      await transact(ensureDigestivePresets);
-      openDialog(document.querySelector("#settings-dialog"));
-    } catch (error) {
-      showToast(error.message, "error");
-    }
-  });
-  document
-    .querySelector("#close-settings")
-    .addEventListener("click", () =>
-      closeDialog(document.querySelector("#settings-dialog"), { saved: true }),
-    );
-  document.querySelector("#settings-create").addEventListener("click", () =>
-    openCatalogDialog({
-      family: document.querySelector("#settings-family").value,
-    }),
-  );
+  // currentModule garde la dernière rubrique même à l’accueil. Vérifier
+  // la page visible évite d’ouvrir Digestif après être revenu à l’accueil.
+  setupSettings(data, transact, () => elements.homePage.hidden ? currentModule : null,
+    handleExport, handleImport);
   for (const id of ["home-followup", "today-occurrences"]) {
     document.getElementById(id).addEventListener("click", (event) => {
       const command = event.target.closest("[data-episode-command]");
@@ -386,15 +371,6 @@ function registerEvents() {
       }
       return;
     }
-  });
-
-  elements.catalogList.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-edit-catalog]");
-    if (!button) return;
-    const item = data.catalog.find(
-      (row) => row.id === button.dataset.editCatalog,
-    );
-    if (item) openCatalogDialog({ item });
   });
 
   document.querySelector("#open-entry-dialog").addEventListener("click", () => {

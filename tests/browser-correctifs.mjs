@@ -120,11 +120,13 @@ try {
     7,
   );
   let stored = await db();
-  const nausea = stored.catalog.find((i) => i.presetKey === "nausea");
-  await page.locator(`[data-edit-catalog="${nausea.id}"]`).click();
+  assert.equal(stored.catalog.length, 0);
+  await page.locator('[data-edit-catalog="preset:nausea"]').click();
   await page.locator("#catalog-label").fill("Nausée personnelle");
   await page.locator("#save-catalog-item").click();
   await idle();
+  const nausea = (await db()).catalog.find(i => i.presetKey === "nausea");
+  assert.equal(nausea.label, "Nausée personnelle");
   await page.locator("#close-settings").click();
   await page.locator("#open-settings").click();
   await idle();
@@ -280,7 +282,8 @@ try {
   );
   await page.locator("#open-settings").click();
   await idle();
-  await page.locator("#settings-family").selectOption("rhumatologie");
+  await page.locator("#settings-all").click();
+  await page.locator('[data-section="rhumatologie"]').click();
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#settings-dialog").isVisible(), false);
   ok(

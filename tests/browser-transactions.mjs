@@ -229,9 +229,10 @@ try {
   await page.locator("#open-settings").click();
   await idle();
   await failureIsAtomic(before);
-  assert.equal(await page.locator("#settings-dialog").isVisible(), false);
+  // La consultation reste possible même si le quota bloque toute écriture.
+  assert.equal(await page.locator("#settings-dialog").isVisible(), true);
+  await page.locator('[data-section="digestif"]').click();
   await fail(false);
-  await page.locator("#open-settings").click();
   before = await db();
   await page.locator("#settings-create").click();
   await page.locator("#catalog-label").fill("Test catalogue");
@@ -299,6 +300,7 @@ try {
   before = await seed();
   await page.locator("#open-settings").click();
   await idle();
+  await page.locator('[data-section="digestif"]').click();
   await page.locator("#transit-open-conditions").click();
   before = await db();
   await page.locator("#transit-condition-label").fill("Condition de test");

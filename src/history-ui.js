@@ -6,7 +6,7 @@ import {
 } from "./history.js";
 import { civilDay } from "./time.js";
 import { CRITERIA } from "./criteria.js";
-import { formatLevelRange, getMinimumDurationMs } from "./entries.js?v=4.9.0";
+import { formatLevelRange, getMinimumDurationMs } from "./entries.js?v=4.10.0";
 import { formatSelectionLabel } from "./body-map.js";
 
 function node(tag, text, className = "") {
@@ -160,7 +160,7 @@ export function renderUnifiedHistory(
               episode,
             ),
           );
-        if (criteria?.includes("newOccurrence"))
+        if (!row.inactive && criteria?.includes("newOccurrence"))
           controls.append(
             episodeAction("+ Une nouvelle occurrence", "occurrence", episode),
           );

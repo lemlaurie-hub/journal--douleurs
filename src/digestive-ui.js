@@ -186,6 +186,14 @@ function showDay() {
   $("#transit-confirm-none").disabled = Boolean(day.passages || day.noPassage);
 }
 
+// Renommer une autre condition peut remplacer le texte en cours sans fermer
+// la fenêtre. La protection des fenêtres ne suffit donc pas à elle seule.
+function canReplaceCondition() {
+  const original = getDigestive(data).conditions.find(c => c.id === editingConditionId);
+  return $("#transit-condition-label").value === (original?.label || "") ||
+    window.confirm("Abandonner la modification de cette condition ?");
+}
+
 function renderConditionManager() {
   const target = $("#transit-condition-list");
   target.replaceChildren();
@@ -194,6 +202,7 @@ function renderConditionManager() {
     row.append(node("span", `${c.label}${c.active ? "" : " (désactivée)"}`));
     row.append(
       button("Renommer", () => {
+        if (!canReplaceCondition()) return;
         editingConditionId = c.id;
         $("#transit-condition-label").value = c.label;
         $("#transit-condition-save").textContent = "✓ Enregistrer";
@@ -333,7 +342,9 @@ export function setupDigestive(state, transaction, showToast) {
     $("#transit-condition-save").textContent = "✓ Enregistrer";
     $("#transit-condition-cancel").hidden = true;
   };
-  $("#transit-condition-cancel").addEventListener("click", resetCondition);
+  $("#transit-condition-cancel").addEventListener("click", () => {
+    if (canReplaceCondition()) resetCondition();
+  });
   $("#transit-condition-form").addEventListener("submit", (event) => {
     event.preventDefault();
     attempt(async () => {

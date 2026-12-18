@@ -14,13 +14,13 @@
     <title>Journal de suivi santé</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=4.9.0" />
+    <link rel="stylesheet" href="./styles.css?v=4.10.0" />
   </head>
   <body aria-busy="true" inert>
     <!-- En-tête commun aux pages d'accueil et aux modules. -->
     <header class="app-header">
       <div>
-        <p class="eyebrow">Journal personnel <span id="app-version">V4.9.0</span></p>
+        <p class="eyebrow">Journal personnel <span id="app-version">V4.10.0</span></p>
         <h1>Journal de suivi santé</h1>
         <p class="subtitle">
           Les observations restent enregistrées sur cet appareil.
@@ -255,50 +255,62 @@
       </section>
     </main>
 
-    <dialog id="settings-dialog" class="dialog">
-      <section class="dialog-card">
-        <div class="dialog-toolbar">
-          <h2>Paramètres</h2>
-          <button
-            id="close-settings"
-            type="button"
-            class="button button-secondary"
-          >
-            ✕ Fermer
-          </button>
+    <!-- La page de réglages recouvre le journal sans démonter la page d’origine.
+         Fermer conserve ainsi la rubrique ouverte et la position de lecture. -->
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <section class="settings-page">
+        <header class="settings-head">
+          <button type="button" id="settings-all">‹ Tous les paramètres</button>
+          <span id="settings-home-label">Journal personnel</span>
+          <button type="button" id="close-settings">Fermer ×</button>
+        </header>
+        <h2 id="settings-title" tabindex="-1">Paramètres</h2>
+        <label id="settings-find">
+          <input type="search" id="settings-search" autocomplete="off" aria-label="Rechercher dans les paramètres">
+        </label>
+        <p id="settings-message" role="status"></p>
+        <div id="settings-menu">
+          <h3>Personnaliser mes suivis</h3>
+          <button data-section="rhumatologie">Rhumatologie<small>Carte, zones et côtés</small></button>
+          <button data-section="digestif">Digestif<small>Transit, symptômes et critères</small></button>
+          <button data-section="symptomes-evenements">Symptômes et événements<small>Autres suivis personnalisés</small></button>
+          <h3>Mes données</h3>
+          <button data-section="backup">Sauvegarde et restauration<small>Copie JSON et ajout depuis un fichier</small></button>
+          <button data-section="privacy">Confidentialité et stockage</button>
+          <h3>Application</h3>
+          <button data-section="about">À propos<small id="settings-version"></small></button>
         </div>
-        <h3 id="catalog-title">Symptômes, événements et zones</h3>
-        <p class="field-help">
-          Modifier un libellé ou des critères conserve les observations
-          historiques et leurs valeurs.
-        </p>
-        <div class="compact-actions">
-          <label class="field"
-            ><span>Module de création</span
-            ><select id="settings-family">
-              <option value="digestif">Digestif</option>
-              <option value="rhumatologie">Rhumato</option>
-              <option value="symptomes-evenements">
-                Symptômes / événements
-              </option>
-            </select></label
-          >
-          <button
-            id="settings-create"
-            type="button"
-            class="button button-primary"
-          >
-            + Créer un élément
-          </button>
-          <button
-            id="transit-open-conditions"
-            type="button"
-            class="button button-secondary"
-          >
-            ⚙ Conditions digestives
-          </button>
+        <div id="settings-backup" hidden>
+          <p>Le fichier JSON contient tes notes en clair. Garde-le dans un endroit privé et vérifie sa présence dans Téléchargements.</p>
+          <button id="settings-export" class="button button-primary">Télécharger la sauvegarde JSON</button>
+          <p>Ajouter depuis une sauvegarde conserve les observations présentes. Un passage annule la mention « Aucun » du même jour.</p>
+          <label class="field">Ajouter depuis un fichier JSON<input id="settings-import" type="file" accept=".json,application/json"></label>
         </div>
-        <div id="catalog-list" class="catalog-list"></div>
+        <div id="settings-privacy" hidden>
+          <p>Ton journal reste dans le stockage de ce navigateur, sur cet appareil. Il n’est pas synchronisé automatiquement.</p>
+          <p>Effacer les données du site ou changer de profil peut te faire perdre l’accès au journal. Télécharge une copie avant de changer d’appareil.</p>
+          <button class="button button-secondary" data-section="backup">Voir les sauvegardes</button>
+        </div>
+        <div id="settings-about" hidden>
+          <h3>Journal de suivi santé <span id="settings-release"></span></h3>
+          <p>Paramètres par rubrique, recherche et désactivation des éléments du catalogue. Le calendrier du transit et la carte corporelle restent disponibles hors ligne.</p>
+        </div>
+        <div id="settings-digestif" hidden>
+          <h3>Transit</h3>
+          <button id="transit-open-conditions" class="button button-secondary">Conditions de passage</button>
+          <details><summary>Échelle de Bristol</summary><div id="settings-bristol"></div></details>
+        </div>
+        <details id="settings-map" hidden>
+          <summary>Retrouver une zone sur la carte</summary>
+          <div class="body-map-tabs">
+            <button class="button button-secondary" data-view-choice="front">De face</button>
+            <button class="button button-secondary" data-view-choice="back">De dos</button>
+          </div>
+          <div id="settings-figure"></div>
+          <button class="button button-secondary" id="settings-reset-map">Toutes les zones</button>
+        </details>
+        <button id="settings-create" class="button button-primary" hidden></button>
+        <div id="catalog-list"></div>
       </section>
     </dialog>
     <dialog id="transit-day-dialog" class="dialog">
@@ -983,6 +995,6 @@
     </dialog>
     <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
     <!-- Le point d'entrée relie les interactions à la logique métier. -->
-    <script type="module" src="./src/app.js?v=4.9.0"></script>
+    <script type="module" src="./src/app.js?v=4.10.0"></script>
   </body>
 </html>
