@@ -243,6 +243,18 @@ export function defaultZone(item) {
   return defaultsByName.get(String(name).toLocaleLowerCase("fr"));
 }
 
+// Le dessin définit une position par vue. Le formulaire attend deux listes.
+// Exemple : le poignet droit apparaît deux fois, mais il n’a qu’un côté.
+// Cette conversion reste en lecture seule et ne complète jamais une observation.
+export function originalBinding(item) {
+  const zone = item && defaultZone(item);
+  if (!zone) return null;
+  return normalizeBodyMap({
+    regions: zone.positions.map(position => position.region),
+    surfaces: zone.positions.map(position => position.view),
+  });
+}
+
 export function missingZones(catalog) {
   const claimed = new Set(catalog.map(item => defaultZone(item)?.label));
   return [...defaultsByName.values()]

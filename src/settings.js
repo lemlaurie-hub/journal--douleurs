@@ -3,7 +3,7 @@
 import {
   getFamilyLabel, getKindLabel, isItemInModule, settingsItems, toggleSettingsItem,
 } from "./catalog.js";
-import { BODY_MAP_GROUPS, BODY_MAP_REGIONS, defaultZone } from "./body-map.js";
+import { BODY_MAP_GROUPS, BODY_MAP_REGIONS, defaultZone, originalBinding } from "./body-map.js";
 import { BRISTOL } from "./digestive.js";
 import { DIGESTIVE_PRESETS } from "./criteria.js";
 import { openDialog, closeDialog } from "./dialogs.js";
@@ -119,10 +119,15 @@ export function setupSettings(data, transact, origin, exportBackup, importBackup
     const meta = section ? [] : [getKindLabel(item.kind)];
     if (!section) meta.unshift(getFamilyLabel(item.family));
     if (item.family === "digestif") meta.push(preset ? "Prédéfini" : "Personnalisé");
-    if (item.kind === "zone") meta.push(defaultZone(item) ? "Zone prédéfinie" : "Zone personnalisée");
-    if (item.bodyMap) {
-      meta.push(item.bodyMap.regions.map(id => BODY_MAP_REGIONS[id].name).join(", "));
-      meta.push(item.bodyMap.surfaces.map(v => v === "front" ? "face" : "dos").join(" / "));
+    const original = originalBinding(item);
+    const binding = item.bodyMap || original;
+    if (item.kind === "zone") {
+      meta.push(!original ? "Zone personnalisée" : item.bodyMap
+        ? "Zone prédéfinie · Rattachement personnalisé" : "Zone prédéfinie");
+    }
+    if (binding) {
+      meta.push(binding.regions.map(id => BODY_MAP_REGIONS[id].name).join(", "));
+      meta.push(binding.surfaces.map(v => v === "front" ? "face" : "dos").join(" / "));
     }
     edit.append(node("strong", item.label));
     if (meta.length) edit.append(node("small", meta.join(" · ")));

@@ -5,7 +5,7 @@ import { nextDailyRefreshAt } from "./history.js";
 import { renderDailyActions } from "./history-ui.js";
 import { adjustPreviousBounds, getEpisodeViews, createIndependentEntries } from "./episodes.js";
 import { setupEpisodeUi, handleEpisodeCommand } from "./episode-ui.js";
-import { setupDialogBars, openDialog, closeDialog } from "./dialogs.js";
+import { setupDialogBars, openDialog, closeDialog, dialogChanged } from "./dialogs.js";
 import { setupDigestive, renderDigestive } from "./digestive-ui.js";
 import {
   loadData,
@@ -19,7 +19,7 @@ import {
   createCatalogItem,
   saveSettingsItem,
 } from "./catalog.js";
-import { updateEntry } from "./entries.js?v=4.10.0";
+import { updateEntry } from "./entries.js?v=4.10.1-dev.1";
 import { createBackup, mergeBackup } from "./transfer.js";
 import {
   closeCatalogDialog,
@@ -98,6 +98,12 @@ async function handleCatalogSubmit(event) {
 
   try {
     const catalogId = getEditingCatalogId();
+    // Une proposition visible peut n’avoir encore aucune ligne dans le journal.
+    // Ne pas lancer de transaction si la fiche a simplement été consultée.
+    if (catalogId && !dialogChanged(elements.catalogDialog)) {
+      closeCatalogDialog({ saved: true });
+      return;
+    }
     const input = getCatalogFormInput();
     const item = await transact((next) =>
       catalogId

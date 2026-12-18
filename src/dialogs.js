@@ -38,11 +38,15 @@ export function openDialog(dialog) {
   dialog.scrollTop = 0;
 }
 
+export function dialogChanged(dialog) {
+  return snapshots.get(dialog) !== signature(dialog);
+}
+
 export function closeDialog(dialog, { saved = false } = {}) {
   if (!dialog.open) return true;
   if (
     !saved &&
-    snapshots.get(dialog) !== signature(dialog) &&
+    dialogChanged(dialog) &&
     !window.confirm("Fermer sans enregistrer les modifications ?")
   )
     return false;

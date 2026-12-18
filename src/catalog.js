@@ -1,4 +1,4 @@
-import { normalizeBodyMap, defaultZone, missingZones } from "./body-map.js";
+import { normalizeBodyMap, defaultZone, missingZones, originalBinding } from "./body-map.js";
 import { DIGESTIVE_PRESETS, normalizeConfig } from "./criteria.js";
 
 // Gestion centralisée du catalogue d'éléments de suivi.
@@ -258,8 +258,17 @@ export function settingsItems(data) {
 
 export function saveSettingsItem(data, id, input) {
   const stored = getCatalogItem(data, id);
+  const source = stored || settingsItems(data).find(item => item.id === id);
+  const original = originalBinding(source);
+  // Ne pas enregistrer un rattachement explicite pour une simple modification
+  // de nom. Sur la carte, cela créerait une nouvelle cible avec un côté.
+  // Pour rétablir l’origine, supprimer seulement la surcharge du catalogue.
+  if (original && input.bodyMap &&
+      JSON.stringify(normalizeBodyMap(input.bodyMap)) === JSON.stringify(original)) {
+    input = { ...input, bodyMap: null };
+  }
   if (!stored) {
-    const proposal = settingsItems(data).find(item => item.id === id);
+    const proposal = source;
     if (!proposal) throw new Error("Cet élément n’est plus disponible.");
     const created = createCatalogItem(data, { ...input, presetKey: proposal.presetKey });
     if (defaultZone(proposal)) created.mapDefault = proposal.label;

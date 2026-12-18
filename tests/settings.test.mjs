@@ -52,3 +52,42 @@ test("un refus de stockage laisse la proposition et le catalogue intacts", () =>
     ()=>{throw new Error("Quota fictif");}), /Quota fictif/);
   assert.deepEqual(data,fresh());
 });
+
+test("chaque zone prédéfinie reprend les côtés et vues du dessin", async () => {
+  const { BODY_MAP_REGIONS, originalBinding, missingZones } = await import("../src/body-map.js");
+  const zones = missingZones([]);
+  assert.equal(zones.length, 77);
+  for (const zone of zones) {
+    const binding = originalBinding(zone);
+    for (const [region, views] of Object.entries(BODY_MAP_REGIONS)) {
+      for (const view of ["front", "back"]) {
+        assert.equal(binding.regions.includes(region) && binding.surfaces.includes(view),
+          views[view].includes(zone.label), zone.label + " " + region + " " + view);
+      }
+    }
+  }
+});
+
+test("renommer, déplacer et rétablir une zone ne modifie aucune ancienne cible", () => {
+  const data = fresh();
+  const original = {regions:["hand-right"], surfaces:["front","back"]};
+  const item = saveSettingsItem(data, "anatomy:Poignet droit", {
+    label:"Poignet test", family:"rhumatologie", kind:"zone", bodyMap:original,
+  });
+  assert.equal(item.bodyMap, undefined);
+  data.entries.push({id:"old",itemIds:[item.id],levels:[2],occurredAt:"2025-01-03T11:00:00Z"});
+  const before = structuredClone(data.entries);
+  const target = getHistoryRows(data)[0].episode.targetKey;
+  saveSettingsItem(data,item.id,{...item,bodyMap:{regions:["arm-left"],surfaces:["back"]}});
+  assert.equal(getBodyMapOptions(data.catalog,"hand-right","front").some(o=>o.itemId===item.id),false);
+  assert.ok(getBodyMapOptions(data.catalog,"arm-left","back").some(o=>o.itemId===item.id));
+  saveSettingsItem(data,item.id,{...item,bodyMap:original});
+  assert.equal(item.bodyMap,undefined);
+  assert.equal(item.label,"Poignet test");
+  for (const view of original.surfaces) {
+    const options = getBodyMapOptions(data.catalog,"hand-right",view);
+    assert.deepEqual(options.filter(o=>o.itemId===item.id),[{label:item.label,itemId:item.id,regionId:""}]);
+  }
+  assert.deepEqual(data.entries,before);
+  assert.equal(getHistoryRows(data)[0].episode.targetKey,target);
+});

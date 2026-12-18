@@ -8,6 +8,7 @@ import {
 import { openDialog, closeDialog, readCivilTime } from "./dialogs.js";
 import { getFamilyLabel, getKindLabel, isItemInModule } from "./catalog.js";
 import {
+  originalBinding,
   BODY_MAP_REGIONS,
   BODY_MAP_GROUPS,
   getBodyMapOptions,
@@ -382,6 +383,29 @@ export function getEditingCatalogId() {
   return editingCatalogId;
 }
 
+// L’ouverture et le retour à l’origine remplissent les mêmes champs.
+// Rien n’est sauvegardé tant que la personne n’a pas validé la fiche.
+function fillBodyBinding(binding) {
+  elements.catalogBodyGroup.value = binding
+    ? Object.entries(BODY_MAP_GROUPS).find(([, group]) =>
+        binding.regions.every((id) => group.regions.includes(id)),
+      )?.[0] || ""
+    : "";
+  elements.catalogSideRight.checked = binding
+    ? binding.regions.some((id) => id.endsWith("-right"))
+    : true;
+  elements.catalogSideLeft.checked = binding
+    ? binding.regions.some((id) => id.endsWith("-left"))
+    : true;
+  elements.catalogSurfaceFront.checked = binding
+    ? binding.surfaces.includes("front")
+    : true;
+  elements.catalogSurfaceBack.checked = binding
+    ? binding.surfaces.includes("back")
+    : true;
+  refreshCatalogBodyMapControls();
+}
+
 /** Préremplit la fenêtre de création ou d'édition du catalogue. */
 export function openCatalogDialog({
   family = "rhumatologie",
@@ -405,25 +429,42 @@ export function openCatalogDialog({
   for (const [id, group] of Object.entries(BODY_MAP_GROUPS)) {
     elements.catalogBodyGroup.add(new Option(group.name, id));
   }
-  const binding = item?.bodyMap || bindingHint;
-  elements.catalogBodyGroup.value = binding
-    ? Object.entries(BODY_MAP_GROUPS).find(([, group]) =>
-        binding.regions.every((id) => group.regions.includes(id)),
-      )?.[0] || ""
-    : "";
-  elements.catalogSideRight.checked = binding
-    ? binding.regions.some((id) => id.endsWith("-right"))
-    : true;
-  elements.catalogSideLeft.checked = binding
-    ? binding.regions.some((id) => id.endsWith("-left"))
-    : true;
-  elements.catalogSurfaceFront.checked = binding
-    ? binding.surfaces.includes("front")
-    : true;
-  elements.catalogSurfaceBack.checked = binding
-    ? binding.surfaces.includes("back")
-    : true;
-  refreshCatalogBodyMapControls();
+  const original = originalBinding(item);
+  const reset = document.querySelector("#catalog-restore-map");
+  const origin = document.querySelector("#catalog-map-origin");
+  const request = document.querySelector("#catalog-reset-request");
+  request.value = "";
+  origin.hidden = !item;
+  // Une zone standard sans surcharge reprend automatiquement son emplacement.
+  // Une option « sans rattachement » serait donc trompeuse pour cette zone.
+  if (original) elements.catalogBodyGroup.options[0].remove();
+  fillBodyBinding(item?.bodyMap || original || bindingHint);
+
+  function describeBinding() {
+    reset.hidden = !original;
+    if (!original) {
+      origin.textContent = "Zone personnalisée";
+      return;
+    }
+    const current = getCatalogBodyMap();
+    const same = current &&
+      JSON.stringify([...current.regions].sort()) === JSON.stringify(original.regions) &&
+      JSON.stringify([...current.surfaces].sort()) === JSON.stringify(original.surfaces);
+    const restored = same && request.value === "reset";
+    origin.textContent = restored ? "Rattachement d’origine sélectionné · Enregistre pour valider"
+      : !same || item.bodyMap ? "Zone prédéfinie · Rattachement personnalisé"
+      : "Zone prédéfinie";
+    reset.disabled = same && (!item.bodyMap || restored);
+  }
+  elements.catalogBodyMap.onchange = describeBinding;
+  reset.onclick = () => {
+    // Une ancienne surcharge peut déjà avoir les mêmes cases que l’origine.
+    // Le champ caché distingue alors un retour demandé d’une simple consultation.
+    request.value = "reset";
+    fillBodyBinding(original);
+    describeBinding();
+  };
+  describeBinding();
   refreshCatalogContext();
   const config = getItemConfig(item || { family });
   renderConfigChoices(

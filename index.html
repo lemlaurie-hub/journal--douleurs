@@ -14,13 +14,13 @@
     <title>Journal de suivi santé</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=4.10.0" />
+    <link rel="stylesheet" href="./styles.css?v=4.10.1-dev.1" />
   </head>
   <body aria-busy="true" inert>
     <!-- En-tête commun aux pages d'accueil et aux modules. -->
     <header class="app-header">
       <div>
-        <p class="eyebrow">Journal personnel <span id="app-version">V4.10.0</span></p>
+        <p class="eyebrow">Journal personnel <span id="app-version">V4.10.1-dev.1</span></p>
         <h1>Journal de suivi santé</h1>
         <p class="subtitle">
           Les observations restent enregistrées sur cet appareil.
@@ -921,6 +921,7 @@
           </select></label
         >
         <div id="catalog-body-map" hidden>
+          <p id="catalog-map-origin" class="field-help" role="status" hidden></p>
           <label class="field"
             ><span>Partie du corps</span
             ><select id="catalog-body-group">
@@ -961,6 +962,10 @@
               />Dos</label
             >
           </fieldset>
+          <input type="hidden" id="catalog-reset-request" value="">
+          <button type="button" class="button button-secondary" id="catalog-restore-map" hidden>
+            Rétablir le rattachement d’origine
+          </button>
           <p class="field-help">
             Un seul nom suffit pour les deux côtés. Tu choisiras le côté de la
             douleur sur le bonhomme. Les anciennes observations sans côté
@@ -995,6 +1000,6 @@
     </dialog>
     <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
     <!-- Le point d'entrée relie les interactions à la logique métier. -->
-    <script type="module" src="./src/app.js?v=4.10.0"></script>
+    <script type="module" src="./src/app.js?v=4.10.1-dev.1"></script>
   </body>
 </html>
