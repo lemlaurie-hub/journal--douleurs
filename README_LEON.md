@@ -15,6 +15,8 @@ Ce document sert de passation pour tout assistant qui reprend le projet **Journa
 - Digestif : distinguer « aucun passage » de « non renseigné » ; ajouter un passage annule « aucun » pour le jour concerné. Critères personnalisables et facultatifs, réglettes tactiles pour les intensités numériques 0–10. Rhumato : conserver la carte recto/verso, la sélection multiple et la latéralité.
 - Lire la [feuille de route](ROADMAP.md#17-décembre-2026--reprise-codex) avant de proposer un lot. Le pilote des quatre rôles est sur `qualite/quatre-leon`, pas une certification de cette livraison ni un verrou automatique. Garder un code lisible et commenté en français lorsqu’une règle métier le justifie.
 
+**Évolution retenue, pas encore développée :** permettre la saisie vocale à la demande explicite, sans interaction avec l’écran. Même incomplète, une note doit être enregistrable et rester consultable sans validation ultérieure obligatoire ; conserver les mots et l’heure de dictée, distinguer l’heure du symptôme si elle est donnée, ne jamais déduire la zone ou l’intensité. N’annoncer un enregistrement qu’après confirmation de la sauvegarde par le Journal. Voir [le scénario de reprise](ROADMAP.md#saisie-vocale--à-prévoir).
+
 **Périmètre :** cette branche contient seulement une mise à jour documentaire. Pour une évolution, discuter du périmètre et attendre le feu vert pour coder, puis un feu vert distinct pour publier. Présenter les preuves par niveau : révision, tests automatiques, parcours navigateur, déploiement, appareil. Pas de modification ou de migration rétroactive des données sans validation explicite.
 
 
