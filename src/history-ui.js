@@ -6,7 +6,7 @@ import {
 } from "./history.js";
 import { civilDay } from "./time.js";
 import { CRITERIA } from "./criteria.js";
-import { formatLevelRange, getMinimumDurationMs } from "./entries.js?v=4.10.1-dev.1";
+import { formatLevelRange, getMinimumDurationMs } from "./entries.js?v=4.10.1";
 import { formatSelectionLabel } from "./body-map.js";
 
 function node(tag, text, className = "") {

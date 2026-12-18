@@ -19,7 +19,7 @@ import {
   createCatalogItem,
   saveSettingsItem,
 } from "./catalog.js";
-import { updateEntry } from "./entries.js?v=4.10.1-dev.1";
+import { updateEntry } from "./entries.js?v=4.10.1";
 import { createBackup, mergeBackup } from "./transfer.js";
 import {
   closeCatalogDialog,
