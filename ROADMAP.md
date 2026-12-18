@@ -14,6 +14,12 @@ Ce document est la feuille de route vivante du projet. Il sert à noter les idé
 - [ ] **Lots suivants, non engagés :** synthèses/PDF distincts digestif et rhumato ; rappels ; module Mesures et sources externes optionnelles. L’application doit rester utilisable sans ces connexions.
 - [ ] **Avant toute publication future :** quatre rôles (développeur, contrôleur, testeur, pédagogue) sur la même révision, avec résultats et limites ; comparer les fichiers servis et le cache après autorisation. Aucune modification du code ni feu vert de livraison dans cette passation.
 
+## Saisie vocale — à prévoir
+
+- [ ] Cadrer une passerelle autorisée entre un assistant vocal et le Journal. Une demande explicite d’enregistrer suffit à lancer la saisie : ne pas se fonder sur un commentaire entendu en passant.
+- [ ] Écrire une note horodatée complète ou « à préciser » sans interaction écran ni validation différée obligatoire. Conserver les mots dictés, distinguer heure de dictée et heure du symptôme, laisser les champs inconnus vides. Les notes non complétées restent consultables ; ne pas les compter comme intensité nulle ou localisation confirmée.
+- [ ] Tester sur données fictives la sauvegarde, une perte de connexion, les doublons en cas de tentative répétée et la confirmation de réception. Ne dire « enregistré » qu’après confirmation du Journal. Garder la saisie locale utilisable sans la passerelle. Ce lot est distinct de la récupération de données via Santé Connect. Conception seulement ; pas de développement ni de publication autorisés à ce stade.
+
 ## Vision
 
 L'application évolue d'un simple journal de douleur vers un **journal de suivi de santé personnel**, mobile-first, utilisable hors ligne et organisé par grands domaines. Les données propres à l'utilisatrice restent dans son stockage local ou dans des sources explicitement autorisées.
