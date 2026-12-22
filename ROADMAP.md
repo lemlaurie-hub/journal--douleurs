@@ -81,6 +81,12 @@ Il n'est **pas nécessaire de créer une page “Neurologique” par principe**.
 - [ ] Prévoir un module optionnel : l'application doit continuer à fonctionner entièrement sans Health Connect.
 - [ ] Ne jamais dépendre d'une source externe pour la saisie manuelle ou l'accès à l'historique principal.
 
+### Alimentation : import Yazio — à étudier après le socle (22 décembre 2026)
+
+- [ ] **Objectif validé pour la feuille de route, non prioritaire :** retrouver dans le Journal les repas déjà saisis dans Yazio, sans double saisie, pour les mettre en regard de la chronologie des symptômes (notamment digestifs). Ne pas lancer le développement avant stabilisation des fonctionnalités de base et feu vert explicite.
+- [ ] **État vérifié :** le connecteur Yazio dans ChatGPT sait lire le journal, ajouter des aliments et consulter l’historique ; une saisie réelle a été confirmée en décembre 2026. La [documentation Yazio](https://help.yazio.com/hc/fr-fr/articles/50068039509905-Yazio-et-Health-Connect) indique que Health Connect transmet des données d’activité vers Yazio, mais pas les repas en sens inverse. Aucun connecteur Zepp/Amazfit n’a été trouvé. Ne pas supposer que le Journal PWA possède l’accès Yazio de ChatGPT.
+- [ ] Étudier, avec autorisation indépendante, une passerelle explicite Yazio → Journal (éventuellement via l’assistant) : import à la demande, données minimales, date/repas/quantités lorsque disponibles, provenance et distinction des valeurs estimées. Prévoir déduplication, corrections, suppression et gestion des échecs ; aucun accès ni transfert automatique présumé. L’application locale reste autonome, sans dépendance à Yazio ou à Santé Connect. Ne stocker aucune donnée personnelle dans le dépôt. Tester uniquement sur données fictives. Les rapprochements sont exploratoires, pas des diagnostics.
+
 ## Idées pour versions suivantes
 
 - [ ] Export PDF lisible pour un professionnel de santé.
